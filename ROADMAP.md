@@ -19,6 +19,10 @@
   catanatron-play --bot mybot --players NegiBot,R,R,R --num 300
   ```
 
+  ```powershell
+    C:\Unity_project\catanatron\venv\Scripts\catanatron-play.exe --bot negibot2 --players NegiBot2,AB,AB,AB --num 20
+  ```
+
 ---
 
 ## 共通ルール：強さの測り方
