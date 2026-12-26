@@ -1,0 +1,414 @@
+"""カタンの卓：Catanatronのゲームに、プレイヤー間の交渉を足したもの
+
+交渉のルール
+  - サイコロを振ったあと、手番の人とほかの人の間でだけ交換できる
+  - 手番の人は、全員か、選んだ人に提案できる。受けた人の中から相手を選んで成立させる
+  - ほかの人は、手番の人にだけ提案できる。手番の人が受ければ、その場で成立する
+  - 提案には「受ける・断る・逆提案」で返事をする
+  - ただであげる交換と、同じ資源どうしの交換はできない
+
+席は 0..n-1 の番号（手番の順）で表す。資源は 木0 土1 羊2 麦3 鉄4 の順の5つの数。
+"""
+
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+from catanatron import Action, ActionType, Color, Game, Player
+from catanatron.models.enums import RESOURCES, ROAD, ActionPrompt
+from catanatron.models.map import build_map
+
+from catan_log import GameLog, bag
+from negibot2 import HandTracker, longest_road
+from negotiator import NegiTrader, covers
+
+MAX_CARDS = 19
+
+
+class Human(Player):
+    IS_BOT = False
+
+
+# ============================================================ 公式ルールに合わせたゲーム
+class OfficialGame(Game):
+    """Catanatron本体に手を加えずに、公式ルールと違う2か所だけを直す
+
+    - 最長交易路（本体は、相手の開拓地で終わる道を1本短く数え、分断されたあとは4本以下でも付くことがある）
+    - 勝てるのは自分の番だけ
+    """
+
+    def execute(self, action, validate_action=True, action_record=None):
+        before = self.state.board.road_color
+        record = super().execute(action, validate_action, action_record)
+        if action.action_type in (ActionType.BUILD_ROAD, ActionType.BUILD_SETTLEMENT):
+            self.fix_longest_road(before)
+        return record
+
+    def fix_longest_road(self, before):
+        state, board = self.state, self.state.board
+        index = state.color_to_index
+        shape = SimpleNamespace(
+            roads=[tuple(state.buildings_by_color[c][ROAD]) for c in state.colors],
+            building={n: (index[c], kind) for n, (c, kind) in board.buildings.items()},
+        )
+        lengths = {c: longest_road(shape, i) for i, c in enumerate(state.colors)}
+        best = max(lengths.values())
+        tops = [c for c, k in lengths.items() if k == best]
+        if best < 5:
+            holder = None
+        elif before in tops:
+            holder = before
+        else:
+            holder = tops[0] if len(tops) == 1 else None
+        board.road_color, board.road_length = holder, best if best >= 5 else 0
+        for i, color in enumerate(state.colors):
+            board.road_lengths[color] = lengths[color]
+            state.player_state[f"P{i}_LONGEST_ROAD_LENGTH"] = lengths[color]
+            has, should = state.player_state[f"P{i}_HAS_ROAD"], color == holder
+            if has != should:
+                state.player_state[f"P{i}_HAS_ROAD"] = should
+                for key in ("VICTORY_POINTS", "ACTUAL_VICTORY_POINTS"):
+                    state.player_state[f"P{i}_{key}"] += 2 if should else -2
+
+    def winning_color(self):
+        i = self.state.current_turn_index
+        if self.state.player_state[f"P{i}_ACTUAL_VICTORY_POINTS"] >= self.vps_to_win:
+            return self.state.colors[i]
+        return None
+
+
+# ============================================================ 交渉
+@dataclass
+class Offer:
+    """frm が give を出し、get をもらう提案"""
+
+    id: int
+    frm: int
+    to: list
+    give: tuple
+    get: tuple
+    parent: "Offer | None" = None
+    replies: dict = field(default_factory=dict)  # 席 -> wait / yes / no / counter
+    notes: dict = field(default_factory=dict)  # 席 -> 断った理由
+    status: str = "open"  # open / accepted / rejected / countered / withdrawn
+    partner: int | None = None
+
+    @property
+    def depth(self):
+        return 0 if self.parent is None else self.parent.depth + 1
+
+
+class TableLog(GameLog):
+    """交渉の結果（断られた・取り下げた・逆提案も）を、記録アプリの形式で残す"""
+
+    deal = None
+
+    def trade(self, state, p, kind, value):
+        self.write_offer(self.deal)
+
+    def write_offer(self, o):
+        cards = [bag([r for r, k in zip(RESOURCES, part) for _ in range(k)]) for part in (o.give, o.get)]
+        extra = {} if o.partner is None else {"with": o.partner}
+        self.add(
+            "trade", o.frm, to=o.to[0] if len(o.to) == 1 else -1,
+            give=cards[0], get=cards[1], result=o.status, **extra,
+        )  # fmt: skip
+
+
+class Table:
+    AI = NegiTrader
+    MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
+    MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
+
+    def __init__(self, seats, title="交渉ありの対戦", keep_log=True, seed=None, game_players=None):
+        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる"""
+        colors = list(Color)[: len(seats)]
+        by_color = dict(zip(colors, seats))
+        players = game_players or [
+            (self.AI if s["ai"] else Human)(c) for c, s in by_color.items()
+        ]
+        kwargs = {} if seed is None else {"seed": seed}
+        self.game = OfficialGame(players, catan_map=build_map("BASE"), **kwargs)
+        self.state = self.game.state
+        self.n = len(seats)
+        self.seats = [by_color[c] for c in self.state.colors]
+        self.offers = []  # このターンの提案（古い順）
+        self.next_id = 1
+        self.made = 0  # このターンにAIが提案した回数
+        self.refused = set()
+        self.dice = None
+        self.public = HandTracker(self.game, -1)  # 誰からも見える情報だけの推定（交代用）
+        self.log = None
+        if keep_log:
+            names = {c: s["name"] for c, s in by_color.items()}
+            self.log = TableLog(self.game, names, title)
+
+    # ---- いまの状況
+    @property
+    def turn(self):
+        return self.state.current_turn_index
+
+    @property
+    def actor(self):
+        """いま行動を決める席"""
+        return self.state.current_player_index
+
+    @property
+    def winner(self):
+        color = self.game.winning_color()
+        return None if color is None else self.state.color_to_index[color]
+
+    def is_ai(self, i):
+        return self.seats[i]["ai"]
+
+    def player(self, i):
+        return self.state.players[i]
+
+    def hand(self, i):
+        return tuple(self.state.player_state[f"P{i}_{r}_IN_HAND"] for r in RESOURCES)
+
+    def can_trade(self):
+        return (
+            self.winner is None
+            and self.state.current_prompt == ActionPrompt.PLAY_TURN
+            and self.state.player_state[f"P{self.turn}_HAS_ROLLED"]
+            and not self.state.is_road_building
+        )
+
+    def open_offers(self):
+        return [o for o in self.offers if o.status == "open"]
+
+    # ---- ゲームの行動
+    def play(self, action, validate=True):
+        """行動を1つ進める"""
+        if self.winner is not None:
+            raise ValueError("対局は終わっています")
+        if validate and action not in self.game.playable_actions:
+            raise ValueError("いまはできない行動です")
+        if action.action_type == ActionType.END_TURN:
+            for o in self.open_offers():
+                self.close(o, "withdrawn")
+        self.public.update(self.game, action)
+        for p in self.state.players:
+            p.step(self.game, action)
+        record = self.game.execute(action, validate_action=False)
+        if action.action_type == ActionType.ROLL:
+            self.dice = tuple(record.result)
+        if action.action_type == ActionType.END_TURN:
+            self.offers, self.made, self.refused = [], 0, set()
+            self.dice = None
+        self.drop_impossible()
+        self.write_log(action)
+        return record
+
+    def write_log(self, action=None):
+        if self.log is None:
+            return
+        self.log.update(self.game)
+        if self.log.finished or (action and action.action_type == ActionType.END_TURN):
+            self.log.save()
+
+    # ---- 交渉の操作
+    def propose(self, frm, to, give, get, parent=None):
+        give, get, to = tuple(give), tuple(get), sorted(set(to))
+        if not self.can_trade():
+            raise ValueError("いまは交渉できません（サイコロを振ったあとにできます）")
+        if not to or frm in to or any(not 0 <= q < self.n for q in to):
+            raise ValueError("交渉の相手が正しくありません")
+        if frm != self.turn and to != [self.turn]:
+            raise ValueError("手番の人にだけ提案できます")
+        if any(not 0 <= k <= MAX_CARDS for k in give + get):
+            raise ValueError("枚数が正しくありません")
+        if not sum(give) or not sum(get):
+            raise ValueError("出すカードともらうカードを、1枚以上ずつ選んでください")
+        if any(a and b for a, b in zip(give, get)):
+            raise ValueError("同じ資源どうしは交換できません")
+        if not covers(self.hand(frm), give):
+            raise ValueError("手札が足りません")
+        if parent is not None and (
+            parent.status != "open" or parent.replies.get(frm) != "wait" or to != [parent.frm]
+        ):
+            raise ValueError("この提案には、もう逆提案できません")
+        for o in self.open_offers():
+            if o.frm == frm:
+                self.close(o, "withdrawn")  # 出せる提案は1人1つ
+        offer = Offer(self.next_id, frm, to, give, get, parent, {q: "wait" for q in to})
+        self.next_id += 1
+        self.offers.append(offer)
+        if parent is not None:
+            parent.replies[frm] = "counter"
+            self.settle_replies(parent)
+        return offer
+
+    def find(self, offer_id):
+        for o in self.offers:
+            if o.id == offer_id and o.status == "open":
+                return o
+        raise ValueError("この提案は、もう終わっています")
+
+    def reply(self, seat, offer, yes, note=""):
+        if offer.status != "open" or offer.replies.get(seat) != "wait":
+            raise ValueError("この提案には、もう返事ができません")
+        if not yes:
+            offer.replies[seat] = "no"
+            offer.notes[seat] = note
+            self.settle_replies(offer)
+            return
+        if not covers(self.hand(seat), offer.get):
+            raise ValueError("手札が足りません")
+        if seat == self.turn:
+            self.complete(offer, seat)
+        else:
+            offer.replies[seat] = "yes"
+
+    def settle_replies(self, offer):
+        """全員が断ったか逆提案したら、その提案は終わり"""
+        if any(r in ("wait", "yes") for r in offer.replies.values()):
+            return
+        if len(offer.to) == 1 and offer.replies[offer.to[0]] == "counter":
+            offer.partner = offer.to[0]
+            self.close(offer, "countered")
+        else:
+            self.close(offer, "rejected")
+
+    def confirm(self, seat, offer, partner):
+        """提案した手番の人が、受けた人の中から相手を選ぶ"""
+        if offer.status != "open" or seat != offer.frm or offer.replies.get(partner) != "yes":
+            raise ValueError("その相手とは成立させられません")
+        self.complete(offer, partner)
+
+    def withdraw(self, seat, offer):
+        if offer.status != "open" or seat != offer.frm:
+            raise ValueError("取り下げられません")
+        self.close(offer, "withdrawn")
+
+    def complete(self, offer, partner):
+        if not self.can_trade():
+            raise ValueError("いまは交換できません")
+        if not covers(self.hand(offer.frm), offer.give) or not covers(self.hand(partner), offer.get):
+            raise ValueError("手札が足りなくなったので、成立しません")
+        offer.status, offer.partner = "accepted", partner
+        if offer.frm == self.turn:
+            give, get, other = offer.give, offer.get, partner
+        else:
+            give, get, other = offer.get, offer.give, offer.frm
+        colors = self.state.colors
+        if self.log:
+            self.log.deal = offer
+        action = Action(
+            colors[self.turn], ActionType.CONFIRM_TRADE, (*give, *get, colors[other])
+        )
+        self.play(action, validate=False)
+        for i in (self.turn, other):
+            if self.is_ai(i):
+                self.player(i).queue = []  # 手札が変わったので考え直す
+
+    def close(self, offer, status):
+        offer.status = status
+        if status in ("rejected", "countered"):
+            self.refused.add((offer.frm, offer.give, offer.get))
+        if self.log:
+            self.log.update(self.game)
+            self.log.write_offer(offer)
+
+    def drop_impossible(self):
+        """手札が変わって出せなくなった提案を片づける"""
+        for o in self.open_offers():
+            if self.winner is not None or not covers(self.hand(o.frm), o.give):
+                self.close(o, "withdrawn")
+                continue
+            for q, r in list(o.replies.items()):
+                if r == "yes" and not covers(self.hand(q), o.get):
+                    o.replies[q] = "no"
+                    o.notes[q] = "pass"
+            self.settle_replies(o)
+
+    # ---- 人が抜けたとき
+    def replace_with_ai(self, i, name):
+        bot = self.AI(self.state.colors[i])
+        bot.before(self.game)
+        bot.tracker.est = [list(e) for e in self.public.est]
+        bot.tracker.est[i] = [float(k) for k in self.hand(i)]
+        self.state.players[i] = bot
+        self.seats[i].update(ai=True, name=name)
+        if self.log:
+            self.log.data["players"][i]["name"] = name
+
+    # ---- AIを1手だけ動かす
+    def ai_step(self, act=True):
+        """AIがすることがあれば1つ進め、その種類を返す（なければ None）。act=False なら調べるだけ"""
+        if self.winner is not None:
+            return None
+        trading = self.can_trade()
+        if trading:
+            mine = [o for o in self.open_offers() if o.frm == self.turn]
+            for o in self.open_offers():
+                for q, r in o.replies.items():
+                    if r != "wait" or not self.is_ai(q):
+                        continue
+                    if q == self.turn and mine:
+                        continue  # 自分の提案への返事がそろってから、まとめて決める
+                    if act:
+                        self.ai_reply(q, o)
+                    return "reply"
+            if self.is_ai(self.turn) and mine:
+                if any("wait" in o.replies.values() for o in mine):
+                    return None  # 人の返事を待つ
+                if act:
+                    self.ai_choose(mine[0])
+                return "choose"
+        if not self.is_ai(self.actor):
+            return None
+        i = self.actor
+        first = self.game.playable_actions[0].action_type if self.game.playable_actions else None
+        if act:
+            if trading and self.made < self.MAX_OFFERS and self.ai_propose(i):
+                return "offer"
+            bot = self.player(i)
+            self.play(bot.decide(self.game, self.game.playable_actions))
+        return "discard" if first == ActionType.DISCARD_RESOURCE else "move"
+
+    def ai_propose(self, i):
+        bot = self.player(i)
+        if not hasattr(bot, "propose") or bot.queue:
+            return False
+        refused = {(g, t) for f, g, t in self.refused if f == i}
+        found = bot.propose(self.game, [q for q in range(self.n) if q != i], refused)
+        if not found:
+            self.made = self.MAX_OFFERS
+            return False
+        give, get, partners = found
+        self.made += 1
+        self.propose(i, partners, give, get)
+        return True
+
+    def ai_reply(self, q, offer):
+        may = offer.depth < self.MAX_DEPTH
+        if self.is_ai(offer.frm) and offer.depth:
+            may = False
+        answer = self.player(q).answer(self.game, offer.frm, offer.get, offer.give, may)
+        if answer[0] == "yes":
+            self.reply(q, offer, True)
+        elif answer[0] == "counter" and (q, answer[1], answer[2]) not in self.refused:
+            self.propose(q, [offer.frm], answer[1], answer[2], offer)
+        else:
+            self.reply(q, offer, False, answer[1] if answer[0] == "no" else "pass")
+
+    def ai_choose(self, offer):
+        """返事がそろった自分の提案と、届いている逆提案の中から、いちばん得なものを成立させる"""
+        i = offer.frm
+        options = [
+            ((offer, q), q, offer.give, offer.get) for q, r in offer.replies.items() if r == "yes"
+        ]
+        coming = [o for o in self.open_offers() if o.to == [i]]
+        options += [((o, i), o.frm, o.get, o.give) for o in coming]
+        best = self.player(i).choose(self.game, options)
+        if best is None:
+            self.refused.add((i, offer.give, offer.get))
+            self.close(offer, "withdrawn")
+            return  # 届いている提案には、このあと1つずつ返事をする
+        picked, partner = best
+        if picked is offer:
+            self.confirm(i, offer, partner)
+        else:
+            self.close(offer, "withdrawn")
+            self.reply(i, picked, True)

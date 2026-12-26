@@ -1,0 +1,484 @@
+"""交渉できるカタン対戦（人1〜4人＋NegiBot2）
+
+使い方（C:\\Unity_project\\CatanAI で）:
+    C:\\Unity_project\\catanatron\\venv\\Scripts\\python.exe play_catan.py
+開いたページ（http://localhost:5002）で遊ぶ。終わるときは Ctrl+C。
+
+ほかの人も同じWi-Fiのスマホやパソコンから参加できるようにする:
+    ... play_catan.py --lan
+
+対局の記録は logs フォルダに「カタン対局記録」と同じ形式のJSONで自動保存される。
+止めると、途中の対局の続きはできない（記録は残る）。
+"""
+
+import ipaddress
+import json
+import secrets
+import socket
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from catanatron import ActionType
+from catanatron.models.enums import RESOURCES, ActionPrompt
+
+from catan_log import COLORS, LOG_DIR
+from catan_table import Table
+
+PORT = 5002
+PAGE = HERE / "catan_table.html"
+R = {r: i for i, r in enumerate(RESOURCES)}
+DEVS = ("KNIGHT", "YEAR_OF_PLENTY", "MONOPOLY", "ROAD_BUILDING", "VICTORY_POINT")
+PACE = {"fast": 0.35, "normal": 1.0, "slow": 2.0}
+HOLD_SECONDS = 90
+AI_NAMES = ("ボットA", "ボットB", "ボットC", "ボットD")
+
+
+# ============================================================ 行動の名前（"settle:12" など）と Action の対応
+def moves(table):
+    geo, index = table.log.geo, table.state.color_to_index
+    out = {}
+    for a in table.game.playable_actions:
+        kind, v = a.action_type, a.value
+        if kind == ActionType.BUILD_SETTLEMENT:
+            key = f"settle:{geo.v[v]}"
+        elif kind == ActionType.BUILD_CITY:
+            key = f"city:{geo.v[v]}"
+        elif kind == ActionType.BUILD_ROAD:
+            key = f"road:{geo.edge(v)}"
+        elif kind == ActionType.MOVE_ROBBER:
+            key = f"robber:{geo.tile_id[v[0]]}:{-1 if v[1] is None else index[v[1]]}"
+        elif kind == ActionType.DISCARD_RESOURCE:
+            key = f"discard:{R[v]}"
+        elif kind == ActionType.PLAY_MONOPOLY:
+            key = f"mono:{R[v]}"
+        elif kind == ActionType.PLAY_YEAR_OF_PLENTY:
+            key = "yop:" + ":".join(str(R[r]) for r in v)
+        elif kind == ActionType.MARITIME_TRADE:
+            give = [r for r in v[:4] if r is not None]
+            key = f"bank:{R[give[0]]}:{len(give)}:{R[v[4]]}"
+        else:
+            key = {
+                ActionType.ROLL: "roll",
+                ActionType.END_TURN: "end",
+                ActionType.BUY_DEVELOPMENT_CARD: "dev",
+                ActionType.PLAY_KNIGHT_CARD: "knight",
+                ActionType.PLAY_ROAD_BUILDING: "roadbuild",
+            }[kind]
+        out[key] = a
+    return out
+
+
+# ============================================================ 部屋（参加者と卓）
+class Room:
+    """画面からの操作はすべて lock を取ってから行う。変化があるたびに version を増やす"""
+
+    def __init__(self):
+        self.lock = threading.Condition()
+        self.version = 1
+        self.seats = []  # 参加者を待っている間の席 {"name", "ai", "token"}
+        self.table = None
+        self.pace = "normal"
+        self.hold = None  # (席, いつまで)
+        self.urls = []
+
+    def changed(self):
+        self.version += 1
+        self.lock.notify_all()
+
+    def seat_of(self, token):
+        seats = self.table.seats if self.table else self.seats
+        for i, s in enumerate(seats):
+            if token and s.get("token") == token:
+                return i
+        return None
+
+    def new(self, body):
+        kinds = body.get("seats")
+        if not isinstance(kinds, list) or not 3 <= len(kinds) <= 4:
+            raise ValueError("3人か4人で遊べます")
+        seats, bots = [], 0
+        for kind in kinds:
+            if kind == "ai":
+                seats.append({"name": AI_NAMES[bots], "ai": True, "token": None})
+                bots += 1
+            else:
+                seats.append({"name": None, "ai": False, "token": None})
+        token = None
+        mine = next((s for s in seats if not s["ai"]), None)
+        if mine:
+            token = secrets.token_urlsafe(16)
+            mine.update(name=clean_name(body.get("name"), seats), token=token)
+        self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
+        self.table, self.seats, self.hold = None, seats, None
+        self.start_if_ready()
+        self.changed()
+        return {"token": token}
+
+    def join(self, body):
+        if self.table or not self.seats:
+            raise ValueError("いま参加できる席はありません")
+        seat = next((s for s in self.seats if not s["ai"] and not s["token"]), None)
+        if seat is None:
+            raise ValueError("席がいっぱいです")
+        name = clean_name(body.get("name"), self.seats)
+        token = secrets.token_urlsafe(16)
+        seat.update(name=name, token=token)
+        self.start_if_ready()
+        self.changed()
+        return {"token": token}
+
+    def start_if_ready(self):
+        if all(s["ai"] or s["token"] for s in self.seats):
+            self.table = Table(self.seats)
+            print(f"対局を始めました。記録: {self.table.log.path}")
+
+    # ---- 参加者の操作
+    def act(self, seat, body):
+        t = self.table
+        if t is None:
+            raise ValueError("対局が始まっていません")
+        what = body.get("do")
+        if what == "move":
+            if seat != t.actor:
+                raise ValueError("いまはあなたの番ではありません")
+            action = moves(t).get(body.get("key"))
+            if action is None:
+                raise ValueError("いまはできない行動です")
+            t.play(action)
+        elif what == "offer":
+            parent = t.find(body["parent"]) if body.get("parent") else None
+            t.propose(seat, ints(body["to"]), ints(body["give"], 5), ints(body["get"], 5), parent)
+            self.hold = None
+        elif what == "reply":
+            t.reply(seat, t.find(body["id"]), bool(body["yes"]), "human")
+            self.hold = None
+        elif what == "confirm":
+            t.confirm(seat, t.find(body["id"]), int(body["partner"]))
+        elif what == "withdraw":
+            t.withdraw(seat, t.find(body["id"]))
+        elif what == "hold":
+            self.hold = (seat, time.monotonic() + HOLD_SECONDS) if body.get("on") else None
+        else:
+            raise ValueError("分からない操作です")
+        self.changed()
+
+    def replace(self, i):
+        t = self.table
+        if t is None or not 0 <= i < t.n or t.is_ai(i):
+            raise ValueError("AIに代われる席ではありません")
+        t.replace_with_ai(i, f"{t.seats[i]['name']}（AI）")
+        t.seats[i]["token"] = None
+        if self.hold and self.hold[0] == i:
+            self.hold = None
+        self.changed()
+
+    # ---- 画面に送る内容
+    def view(self, token, host):
+        me = self.seat_of(token)
+        base = {"version": self.version, "host": host, "me": me, "pace": self.pace}
+        if host:
+            base["urls"] = self.urls
+        if self.table is None:
+            seats = [{"name": s["name"], "ai": s["ai"], "ready": bool(s["ai"] or s["token"])} for s in self.seats]
+            return {**base, "phase": "lobby", "seats": seats}
+        return {**base, **table_view(self.table, me, self.hold)}
+
+    # ---- AIを動かす
+    def run_bots(self):
+        while True:
+            with self.lock:
+                try:
+                    self.bot_turn()
+                except Exception:
+                    traceback.print_exc()
+                    self.lock.wait(3)
+
+    def bot_turn(self):
+        t = self.table
+        if self.hold and time.monotonic() > self.hold[1]:
+            self.hold = None
+            self.changed()
+        kind = t.ai_step(act=False) if t else None
+        if kind is None:
+            self.lock.wait()
+            return
+        if self.hold and kind != "reply":
+            self.lock.wait(max(0.05, self.hold[1] - time.monotonic()))
+            return
+        delay = {"reply": 0.5, "discard": 0.15, "choose": 1.2}.get(kind, 1.0) * PACE[self.pace]
+        due, version = time.monotonic() + delay, self.version
+        while (left := due - time.monotonic()) > 0:
+            self.lock.wait(left)
+            if self.version != version or self.table is not t:
+                return  # 状況が変わったので、最初から見直す
+        if t.ai_step():
+            self.changed()
+
+
+def clean_name(name, seats):
+    name = " ".join(str(name or "").split())[:12] or "プレイヤー"
+    used = {s["name"] for s in seats}
+    if name not in used:
+        return name
+    return next(f"{name}{k}" for k in range(2, 9) if f"{name}{k}" not in used)
+
+
+def ints(values, size=None):
+    if not isinstance(values, list) or (size and len(values) != size):
+        raise ValueError("枚数が正しくありません")
+    if any(type(v) is not int for v in values):
+        raise ValueError("枚数が正しくありません")
+    return values
+
+
+def hide(event, me):
+    """ほかの人に見えないこと（奪ったカードの種類、引いた発展カード、手札）を消す"""
+    e = {k: v for k, v in event.items() if k != "at"}
+    if e["type"] == "robber" and me not in (e["actor"], e["victim"]):
+        e.pop("res", None)
+    if e["type"] == "buy_dev" and me != e["actor"]:
+        e.pop("card", None)
+    if e["type"] == "adjust":
+        e.pop("set", None)
+    return e
+
+
+def table_view(t, me, hold):
+    state, ps, data = t.state, t.state.player_state, t.log.data
+    over = t.winner is not None
+    watching = all(s["ai"] for s in t.seats)  # AIだけの対局は、全員の手札を見せる
+    players = []
+    for i, s in enumerate(t.seats):
+        color = state.colors[i]
+        devs = [ps[f"P{i}_{d}_IN_HAND"] for d in DEVS]
+        p = {
+            "name": s["name"], "ai": s["ai"], "color": COLORS[color.value][1],
+            "vp": ps[f"P{i}_VICTORY_POINTS"], "cards": sum(t.hand(i)), "devs": sum(devs),
+            "knights": ps[f"P{i}_PLAYED_KNIGHT"], "road": ps[f"P{i}_LONGEST_ROAD_LENGTH"],
+            "hasRoad": ps[f"P{i}_HAS_ROAD"], "hasArmy": ps[f"P{i}_HAS_ARMY"],
+        }  # fmt: skip
+        if over or watching or i == me:
+            p.update(hand=t.hand(i), dev=devs, vp=ps[f"P{i}_ACTUAL_VICTORY_POINTS"])
+        players.append(p)
+    index = state.color_to_index
+    geo = t.log.geo
+    buildings = [
+        [geo.v[n], index[c], "c" if kind == "CITY" else "s"]
+        for n, (c, kind) in state.board.buildings.items()
+    ]
+    roads = {geo.edge(e): index[c] for e, c in state.board.roads.items()}
+    offers = [
+        {
+            "id": o.id, "frm": o.frm, "to": o.to, "give": o.give, "get": o.get, "status": o.status,
+            "replies": {str(q): r for q, r in o.replies.items()},
+            "notes": {str(q): r for q, r in o.notes.items()},
+            "parent": o.parent.id if o.parent else None, "partner": o.partner,
+        }
+        for o in t.offers
+    ]  # fmt: skip
+    if state.is_initial_build_phase:
+        phase = "setup"
+    elif state.is_road_building:
+        phase = "roads"
+    else:
+        phase = {ActionPrompt.DISCARD: "discard", ActionPrompt.MOVE_ROBBER: "robber"}.get(
+            state.current_prompt, "turn"
+        )
+    mine = me is not None and me == t.actor and not over
+    view = {
+        "phase": "over" if over else phase,
+        "game": data["id"],
+        "winner": t.winner,
+        "turn": t.turn,
+        "actor": t.actor,
+        "rolled": bool(ps[f"P{t.turn}_HAS_ROLLED"]),
+        "dice": t.dice,
+        "canTrade": t.can_trade(),
+        "players": players,
+        "tiles": [[row, col, tile["r"], tile["n"]] for (row, col, _, _), tile in zip(geo.tiles, data["tiles"])],
+        "nodes": [[geo.v[n] for n in nodes] for _, _, _, nodes in geo.tiles],
+        "edges": geo.edges,
+        "ports": data["ports"],
+        "robber": geo.tile_id[state.board.robber_coordinate],
+        "buildings": buildings,
+        "roads": sorted(roads.items()),
+        "bank": state.resource_freqdeck,
+        "deck": len(state.development_listdeck),
+        "moves": sorted(moves(t)) if mine else [],
+        "discard": state.discard_counts[me] if me is not None else 0,
+        "free": state.free_roads_available,
+        "offers": offers,
+        "hold": hold[0] if hold else None,
+        "events": [hide(e, None if watching else me) if not (over or watching) else
+                   {k: v for k, v in e.items() if k not in ("at", "set")} for e in data["events"][-60:]],
+        "eventCount": len(data["events"]),
+        "turnNumber": t.log.turn,
+        "file": t.log.path.name,
+    }  # fmt: skip
+    return view
+
+
+# ============================================================ サーバー
+ROOM = Room()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, data, status=200, kind="application/json", extra=()):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def safely(self, fn):
+        try:
+            if not self.known_host():
+                return self.send({"error": "このアドレスでは開けません"}, 403)
+            fn()
+        except ConnectionError:
+            pass
+        except (ValueError, KeyError, TypeError) as error:
+            text = str(error) if type(error) is ValueError else "操作の内容が正しくありません"
+            self.send({"error": text}, 400)
+        except Exception:
+            traceback.print_exc()
+            self.send({"error": "サーバーでエラーが起きました（PowerShellの画面に内容が出ています）"}, 500)
+
+    def known_host(self):
+        """ほかのサイトがブラウザ経由で操作できないように、IPアドレスか localhost だけ受け付ける"""
+        host = self.headers.get("Host", "").rsplit(":", 1)[0].strip("[]")
+        if host == "localhost":
+            return True
+        try:
+            ipaddress.ip_address(host)
+            return True
+        except ValueError:
+            return False
+
+    def is_host(self):
+        return ipaddress.ip_address(self.client_address[0]).is_loopback
+
+    def do_GET(self):
+        self.safely(self.get)
+
+    def do_POST(self):
+        self.safely(self.post)
+
+    def get(self):
+        url = urlparse(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path == "/":
+            return self.send(PAGE.read_bytes(), kind="text/html")
+        if url.path == "/api/state":
+            since, until = int(query.get("since", 0)), time.monotonic() + 20
+            with ROOM.lock:
+                while ROOM.version == since and (left := until - time.monotonic()) > 0:
+                    ROOM.lock.wait(left)
+                view = ROOM.view(query.get("token"), self.is_host())
+            return self.send(view)
+        if url.path == "/api/log":
+            with ROOM.lock:
+                t = ROOM.table
+                if t is None or t.winner is None:
+                    raise ValueError("記録は、対局が終わってから保存できます")
+                path = t.log.path
+            name = f'attachment; filename="{path.name}"'
+            return self.send(path.read_bytes(), extra=[("Content-Disposition", name)])
+        self.send({"error": "not found"}, 404)
+
+    def post(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        if size > 10000:
+            self.close_connection = True
+            return self.send({"error": "大きすぎます"}, 413)
+        raw = self.rfile.read(size)
+        origin = self.headers.get("Origin")
+        if origin and origin.split("//")[-1] != self.headers.get("Host"):
+            return self.send({"error": "forbidden"}, 403)
+        body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise ValueError("操作の内容が正しくありません")
+        path = urlparse(self.path).path
+        with ROOM.lock:
+            if path in ("/api/new", "/api/replace") and not self.is_host():
+                raise ValueError("この操作は、サーバーを動かしているPCからだけできます")
+            if path == "/api/new":
+                return self.send(ROOM.new(body))
+            if path == "/api/replace":
+                ROOM.replace(int(body["seat"]))
+                return self.send({"ok": True})
+            if path == "/api/join":
+                return self.send(ROOM.join(body))
+            if path == "/api/act":
+                seat = ROOM.seat_of(body.get("token"))
+                if seat is None:
+                    raise ValueError("この対局に参加していません")
+                ROOM.act(seat, body)
+                return self.send({"ok": True})
+        self.send({"error": "not found"}, 404)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # Windowsでは、使用中のポートを二重に開けてしまうのを防ぐ
+    allow_reuse_address = sys.platform != "win32"
+
+
+def lan_urls():
+    found = set()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # 実際には何も送らない。使われるアドレスを調べるだけ
+            found.add(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found.update(a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))
+    except OSError:
+        pass
+    return [f"http://{ip}:{PORT}" for ip in sorted(found) if not ip.startswith("127.")]
+
+
+def main():
+    lan = "--lan" in sys.argv
+    url = f"http://localhost:{PORT}"
+    try:
+        server = Server(("0.0.0.0" if lan else "127.0.0.1", PORT), Handler)
+    except OSError:
+        print(f"ポート{PORT}が使えません。すでに play_catan.py が動いていないか確かめてください")
+        return
+    ROOM.urls = lan_urls() if lan else []
+    print(f"{url} を開いてください（終わるときは Ctrl+C）")
+    for u in ROOM.urls:
+        print(f"ほかの人が開くアドレス: {u}")
+    print(f"対局の記録の保存先: {LOG_DIR}")
+    threading.Thread(target=ROOM.run_bots, daemon=True).start()
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("終了しました")
+
+
+if __name__ == "__main__":
+    main()

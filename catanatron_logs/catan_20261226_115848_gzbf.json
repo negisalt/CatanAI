@@ -1,0 +1,4968 @@
+{
+ "format": "catan-log/1",
+ "id": "gzbfqtyv",
+ "name": "2026-12-26 11:58 AIとの対戦",
+ "created": "2026-12-26 11:58:48",
+ "updatedAt": "2026-12-26 12:21:39",
+ "layout": "base",
+ "started": true,
+ "mode": "watch",
+ "me": null,
+ "players": [
+  {
+   "name": "NegiBot2（オレンジ）",
+   "color": "#f08a1c"
+  },
+  {
+   "name": "NegiBot2（青）",
+   "color": "#2a64c9"
+  },
+  {
+   "name": "ねぎ塩",
+   "color": "#d93a2b"
+  },
+  {
+   "name": "NegiBot2（白）",
+   "color": "#f4f4f4"
+  }
+ ],
+ "tiles": [
+  {
+   "r": "sheep",
+   "n": 8
+  },
+  {
+   "r": "wood",
+   "n": 3
+  },
+  {
+   "r": "brick",
+   "n": 6
+  },
+  {
+   "r": "desert",
+   "n": null
+  },
+  {
+   "r": "wood",
+   "n": 4
+  },
+  {
+   "r": "wood",
+   "n": 9
+  },
+  {
+   "r": "sheep",
+   "n": 2
+  },
+  {
+   "r": "ore",
+   "n": 10
+  },
+  {
+   "r": "sheep",
+   "n": 5
+  },
+  {
+   "r": "wheat",
+   "n": 11
+  },
+  {
+   "r": "wood",
+   "n": 10
+  },
+  {
+   "r": "sheep",
+   "n": 5
+  },
+  {
+   "r": "brick",
+   "n": 9
+  },
+  {
+   "r": "ore",
+   "n": 6
+  },
+  {
+   "r": "brick",
+   "n": 3
+  },
+  {
+   "r": "ore",
+   "n": 8
+  },
+  {
+   "r": "wheat",
+   "n": 12
+  },
+  {
+   "r": "wheat",
+   "n": 11
+  },
+  {
+   "r": "wheat",
+   "n": 4
+  }
+ ],
+ "ports": {
+  "1": "any",
+  "4": "any",
+  "18": "sheep",
+  "19": "wheat",
+  "39": "ore",
+  "50": "brick",
+  "62": "any",
+  "67": "wood",
+  "70": "any"
+ },
+ "events": [
+  {
+   "type": "settle",
+   "actor": 0,
+   "v": 35,
+   "at": "2026-12-26 11:58:48",
+   "turn": 0,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 42,
+   "free": false,
+   "at": "2026-12-26 11:58:48",
+   "turn": 0,
+   "cur": 0
+  },
+  {
+   "type": "settle",
+   "actor": 1,
+   "v": 42,
+   "at": "2026-12-26 11:58:48",
+   "turn": 0,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 60,
+   "free": false,
+   "at": "2026-12-26 11:58:48",
+   "turn": 0,
+   "cur": 1
+  },
+  {
+   "type": "settle",
+   "actor": 2,
+   "v": 32,
+   "at": "2026-12-26 11:59:17",
+   "turn": 0,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 48,
+   "free": false,
+   "at": "2026-12-26 11:59:31",
+   "turn": 0,
+   "cur": 2
+  },
+  {
+   "type": "settle",
+   "actor": 3,
+   "v": 10,
+   "at": "2026-12-26 11:59:31",
+   "turn": 0,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 16,
+   "free": false,
+   "at": "2026-12-26 11:59:32",
+   "turn": 0,
+   "cur": 3
+  },
+  {
+   "type": "settle",
+   "actor": 3,
+   "v": 41,
+   "at": "2026-12-26 11:59:32",
+   "turn": 0,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 52,
+   "free": false,
+   "at": "2026-12-26 11:59:32",
+   "turn": 0,
+   "cur": 3
+  },
+  {
+   "type": "settle",
+   "actor": 2,
+   "v": 19,
+   "at": "2026-12-26 12:00:50",
+   "turn": 0,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 29,
+   "free": false,
+   "at": "2026-12-26 12:00:55",
+   "turn": 0,
+   "cur": 2
+  },
+  {
+   "type": "settle",
+   "actor": 1,
+   "v": 9,
+   "at": "2026-12-26 12:00:55",
+   "turn": 0,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 13,
+   "free": false,
+   "at": "2026-12-26 12:00:55",
+   "turn": 0,
+   "cur": 1
+  },
+  {
+   "type": "settle",
+   "actor": 0,
+   "v": 31,
+   "at": "2026-12-26 12:00:55",
+   "turn": 0,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 37,
+   "free": false,
+   "at": "2026-12-26 12:00:56",
+   "turn": 0,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 5,
+   "at": "2026-12-26 12:00:56",
+   "turn": 1,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:00:56",
+   "turn": 1,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:00:57",
+   "turn": 2,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:00:57",
+   "turn": 2,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 5,
+   "at": "2026-12-26 12:00:58",
+   "turn": 3,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:01:00",
+   "turn": 3,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:01:00",
+   "turn": 4,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 16,
+   "via": "7",
+   "victim": 1,
+   "res": "wood",
+   "at": "2026-12-26 12:01:00",
+   "turn": 4,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:01:00",
+   "turn": 4,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 4,
+   "at": "2026-12-26 12:01:01",
+   "turn": 5,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:01:01",
+   "turn": 5,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:01:01",
+   "turn": 6,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 11,
+   "via": "7",
+   "victim": 0,
+   "res": "wheat",
+   "at": "2026-12-26 12:01:01",
+   "turn": 6,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:01:02",
+   "turn": 6,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 10,
+   "at": "2026-12-26 12:01:03",
+   "turn": 7,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:01:04",
+   "turn": 7,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 6,
+   "at": "2026-12-26 12:01:04",
+   "turn": 8,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 22,
+   "free": false,
+   "at": "2026-12-26 12:01:04",
+   "turn": 8,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:01:05",
+   "turn": 8,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:01:05",
+   "turn": 9,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 1,
+   "res": "sheep",
+   "at": "2026-12-26 12:01:05",
+   "turn": 9,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:01:06",
+   "turn": 9,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:01:06",
+   "turn": 10,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:01:06",
+   "turn": 10,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 8,
+   "at": "2026-12-26 12:01:08",
+   "turn": 11,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 4,
+   "give": {
+    "sheep": 4
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:01:57",
+   "turn": 11,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 54,
+   "free": false,
+   "at": "2026-12-26 12:02:02",
+   "turn": 11,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:02",
+   "turn": 11,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 4,
+   "at": "2026-12-26 12:02:02",
+   "turn": 12,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:03",
+   "turn": 12,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 2,
+   "at": "2026-12-26 12:02:03",
+   "turn": 13,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 4,
+   "give": {
+    "sheep": 4
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:02:03",
+   "turn": 13,
+   "cur": 0
+  },
+  {
+   "type": "buy_dev",
+   "actor": 0,
+   "card": "knight",
+   "at": "2026-12-26 12:02:04",
+   "turn": 13,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:04",
+   "turn": 13,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:02:04",
+   "turn": 14,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 12,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:02:05",
+   "turn": 14,
+   "cur": 1
+  },
+  {
+   "type": "bank",
+   "actor": 1,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "ore": 1
+   },
+   "at": "2026-12-26 12:02:05",
+   "turn": 14,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "road_building",
+   "at": "2026-12-26 12:02:05",
+   "turn": 14,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:06",
+   "turn": 14,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 5,
+   "at": "2026-12-26 12:02:07",
+   "turn": 15,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:08",
+   "turn": 15,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 5,
+   "at": "2026-12-26 12:02:08",
+   "turn": 16,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:08",
+   "turn": 16,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:02:09",
+   "turn": 17,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 1,
+   "res": "wheat",
+   "at": "2026-12-26 12:02:09",
+   "turn": 17,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:09",
+   "turn": 17,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 9,
+   "at": "2026-12-26 12:02:10",
+   "turn": 18,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:10",
+   "turn": 18,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 2,
+   "at": "2026-12-26 12:02:12",
+   "turn": 19,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:13",
+   "turn": 19,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 9,
+   "at": "2026-12-26 12:02:13",
+   "turn": 20,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:13",
+   "turn": 20,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 9,
+   "at": "2026-12-26 12:02:14",
+   "turn": 21,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:14",
+   "turn": 21,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 8,
+   "at": "2026-12-26 12:02:14",
+   "turn": 22,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:15",
+   "turn": 22,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:02:16",
+   "turn": 23,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:02:20",
+   "turn": 23,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:22",
+   "turn": 23,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 5,
+   "at": "2026-12-26 12:02:22",
+   "turn": 24,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:22",
+   "turn": 24,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 6,
+   "at": "2026-12-26 12:02:23",
+   "turn": 25,
+   "cur": 0
+  },
+  {
+   "type": "buy_dev",
+   "actor": 0,
+   "card": "knight",
+   "at": "2026-12-26 12:02:23",
+   "turn": 25,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 15,
+   "via": "knight",
+   "victim": 3,
+   "res": "brick",
+   "at": "2026-12-26 12:02:24",
+   "turn": 25,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:24",
+   "turn": 25,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 8,
+   "at": "2026-12-26 12:02:24",
+   "turn": 26,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:25",
+   "turn": 26,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:02:26",
+   "turn": 27,
+   "cur": 2
+  },
+  {
+   "type": "settle",
+   "actor": 2,
+   "v": 43,
+   "at": "2026-12-26 12:02:29",
+   "turn": 27,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:30",
+   "turn": 27,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 9,
+   "at": "2026-12-26 12:02:30",
+   "turn": 28,
+   "cur": 3
+  },
+  {
+   "type": "bank",
+   "actor": 3,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:02:30",
+   "turn": 28,
+   "cur": 3
+  },
+  {
+   "type": "city",
+   "actor": 3,
+   "v": 10,
+   "at": "2026-12-26 12:02:30",
+   "turn": 28,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:30",
+   "turn": 28,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:02:31",
+   "turn": 29,
+   "cur": 0
+  },
+  {
+   "type": "discard",
+   "actor": 0,
+   "res": {
+    "sheep": 1,
+    "brick": 4
+   },
+   "at": "2026-12-26 12:02:33",
+   "turn": 29,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:02:33",
+   "turn": 29,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 41,
+   "free": false,
+   "at": "2026-12-26 12:02:33",
+   "turn": 29,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:33",
+   "turn": 29,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 8,
+   "at": "2026-12-26 12:02:34",
+   "turn": 30,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:34",
+   "turn": 30,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 10,
+   "at": "2026-12-26 12:02:36",
+   "turn": 31,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:02:42",
+   "turn": 31,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 8,
+   "at": "2026-12-26 12:02:42",
+   "turn": 32,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:02:42",
+   "turn": 32,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 4,
+   "at": "2026-12-26 12:02:42",
+   "turn": 33,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:02:43",
+   "turn": 33,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:02:43",
+   "turn": 34,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "knight",
+   "at": "2026-12-26 12:02:43",
+   "turn": 34,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:02:44",
+   "turn": 34,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 6,
+   "at": "2026-12-26 12:02:45",
+   "turn": 35,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:03:30",
+   "turn": 35,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 62,
+   "free": false,
+   "at": "2026-12-26 12:03:43",
+   "turn": 35,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:03:46",
+   "turn": 35,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 4,
+   "at": "2026-12-26 12:03:46",
+   "turn": 36,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 31,
+   "free": false,
+   "at": "2026-12-26 12:03:46",
+   "turn": 36,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 32,
+   "free": false,
+   "at": "2026-12-26 12:03:46",
+   "turn": 36,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:03:46",
+   "turn": 36,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 9,
+   "at": "2026-12-26 12:03:47",
+   "turn": 37,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:03:47",
+   "turn": 37,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 12,
+   "via": "knight",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:03:48",
+   "turn": 38,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 4,
+   "at": "2026-12-26 12:03:48",
+   "turn": 38,
+   "cur": 1
+  },
+  {
+   "type": "bank",
+   "actor": 1,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "ore": 1
+   },
+   "at": "2026-12-26 12:03:48",
+   "turn": 38,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "knight",
+   "at": "2026-12-26 12:03:49",
+   "turn": 38,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:03:49",
+   "turn": 38,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 10,
+   "at": "2026-12-26 12:03:52",
+   "turn": 39,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:04:02",
+   "turn": 39,
+   "cur": 2
+  },
+  {
+   "type": "buy_dev",
+   "actor": 2,
+   "card": "road_building",
+   "at": "2026-12-26 12:04:04",
+   "turn": 39,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:04:05",
+   "turn": 39,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:04:05",
+   "turn": 40,
+   "cur": 3
+  },
+  {
+   "type": "discard",
+   "actor": 0,
+   "res": {
+    "sheep": 1,
+    "ore": 1,
+    "wood": 2,
+    "brick": 1
+   },
+   "at": "2026-12-26 12:04:07",
+   "turn": 40,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 16,
+   "via": "7",
+   "victim": 1,
+   "res": "wheat",
+   "at": "2026-12-26 12:04:07",
+   "turn": 40,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:04:07",
+   "turn": 40,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 6,
+   "at": "2026-12-26 12:04:07",
+   "turn": 41,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:04:08",
+   "turn": 41,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:04:08",
+   "turn": 42,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:04:08",
+   "turn": 42,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:04:15",
+   "turn": 43,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:05:14",
+   "turn": 43,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:05:14",
+   "turn": 44,
+   "cur": 3
+  },
+  {
+   "type": "discard",
+   "actor": 0,
+   "res": {
+    "sheep": 1,
+    "ore": 1,
+    "brick": 2
+   },
+   "at": "2026-12-26 12:05:17",
+   "turn": 44,
+   "cur": 3
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "ore": 2,
+    "wood": 3
+   },
+   "at": "2026-12-26 12:05:17",
+   "turn": 44,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 5,
+   "via": "7",
+   "victim": 1,
+   "res": "wheat",
+   "at": "2026-12-26 12:05:17",
+   "turn": 44,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:05:17",
+   "turn": 44,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:05:17",
+   "turn": 45,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:05:18",
+   "turn": 45,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:05:18",
+   "turn": 45,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:05:18",
+   "turn": 46,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:05:19",
+   "turn": 46,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 4,
+   "at": "2026-12-26 12:05:32",
+   "turn": 47,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:05:35",
+   "turn": 47,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:05:35",
+   "turn": 48,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 11,
+   "via": "7",
+   "victim": 2,
+   "res": "sheep",
+   "at": "2026-12-26 12:05:35",
+   "turn": 48,
+   "cur": 3
+  },
+  {
+   "type": "settle",
+   "actor": 3,
+   "v": 20,
+   "at": "2026-12-26 12:05:35",
+   "turn": 48,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:05:36",
+   "turn": 48,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 5,
+   "at": "2026-12-26 12:05:36",
+   "turn": 49,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:05:36",
+   "turn": 49,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 6,
+   "at": "2026-12-26 12:05:36",
+   "turn": 50,
+   "cur": 1
+  },
+  {
+   "type": "roadbuild",
+   "actor": 1,
+   "at": "2026-12-26 12:05:37",
+   "turn": 50,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 20,
+   "free": true,
+   "at": "2026-12-26 12:05:37",
+   "turn": 50,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 65,
+   "free": true,
+   "at": "2026-12-26 12:05:37",
+   "turn": 50,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:05:38",
+   "turn": 50,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 4,
+   "at": "2026-12-26 12:05:42",
+   "turn": 51,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:05:43",
+   "turn": 51,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 8,
+   "at": "2026-12-26 12:05:43",
+   "turn": 52,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:05:43",
+   "turn": 52,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 5,
+   "at": "2026-12-26 12:05:44",
+   "turn": 53,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:05:44",
+   "turn": 53,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:05:44",
+   "turn": 54,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "knight",
+   "at": "2026-12-26 12:05:45",
+   "turn": 54,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:05:45",
+   "turn": 54,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:05:48",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "roadbuild",
+   "actor": 2,
+   "at": "2026-12-26 12:06:39",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 66,
+   "free": true,
+   "at": "2026-12-26 12:06:43",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "road",
+   "actor": 2,
+   "e": 49,
+   "free": true,
+   "at": "2026-12-26 12:06:46",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "sheep": 3
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:06:55",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:06:58",
+   "turn": 55,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 8,
+   "at": "2026-12-26 12:06:58",
+   "turn": 56,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 33,
+   "free": false,
+   "at": "2026-12-26 12:06:58",
+   "turn": 56,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 39,
+   "free": false,
+   "at": "2026-12-26 12:06:59",
+   "turn": 56,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:06:59",
+   "turn": 56,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 6,
+   "via": "knight",
+   "victim": 3,
+   "res": "brick",
+   "at": "2026-12-26 12:07:00",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 5,
+   "at": "2026-12-26 12:07:00",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 4,
+   "give": {
+    "sheep": 4
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:07:00",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "settle",
+   "actor": 0,
+   "v": 34,
+   "at": "2026-12-26 12:07:01",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:07:01",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "buy_dev",
+   "actor": 0,
+   "card": "monopoly",
+   "at": "2026-12-26 12:07:01",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 35,
+   "free": false,
+   "at": "2026-12-26 12:07:02",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:07:02",
+   "turn": 57,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 10,
+   "at": "2026-12-26 12:07:02",
+   "turn": 58,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 11,
+   "via": "knight",
+   "victim": 3,
+   "res": "wheat",
+   "at": "2026-12-26 12:07:03",
+   "turn": 58,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "year_of_plenty",
+   "at": "2026-12-26 12:07:03",
+   "turn": 58,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:07:03",
+   "turn": 58,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:07:06",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:07:40",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "settle",
+   "actor": 2,
+   "v": 33,
+   "at": "2026-12-26 12:07:55",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 2,
+   "give": {
+    "ore": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:08:28",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "buy_dev",
+   "actor": 2,
+   "card": "monopoly",
+   "at": "2026-12-26 12:08:29",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:08:30",
+   "turn": 59,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 9,
+   "at": "2026-12-26 12:08:30",
+   "turn": 60,
+   "cur": 3
+  },
+  {
+   "type": "bank",
+   "actor": 3,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:08:30",
+   "turn": 60,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:08:31",
+   "turn": 60,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 6,
+   "at": "2026-12-26 12:08:31",
+   "turn": 61,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "sheep": 1
+   },
+   "at": "2026-12-26 12:08:31",
+   "turn": 61,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:08:31",
+   "turn": 61,
+   "cur": 0
+  },
+  {
+   "type": "buy_dev",
+   "actor": 0,
+   "card": "victory_point",
+   "at": "2026-12-26 12:08:32",
+   "turn": 61,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:08:32",
+   "turn": 61,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:08:32",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "brick": 2,
+    "ore": 1,
+    "wood": 2
+   },
+   "at": "2026-12-26 12:08:34",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 12,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:08:34",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "yop",
+   "actor": 1,
+   "gain": {
+    "brick": 1,
+    "ore": 1
+   },
+   "at": "2026-12-26 12:08:35",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "settle",
+   "actor": 1,
+   "v": 50,
+   "at": "2026-12-26 12:08:35",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:08:35",
+   "turn": 62,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:09:26",
+   "turn": 63,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 14,
+   "via": "7",
+   "victim": 3,
+   "res": "brick",
+   "at": "2026-12-26 12:09:35",
+   "turn": 63,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:10:36",
+   "turn": 63,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:10:36",
+   "turn": 64,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 16,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:10:36",
+   "turn": 64,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:10:36",
+   "turn": 64,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 3,
+   "at": "2026-12-26 12:10:37",
+   "turn": 65,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:10:37",
+   "turn": 65,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 10,
+   "at": "2026-12-26 12:10:37",
+   "turn": 66,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:10:38",
+   "turn": 66,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:10:45",
+   "turn": 67,
+   "cur": 2
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "wood": 3,
+    "ore": 1
+   },
+   "at": "2026-12-26 12:10:53",
+   "turn": 67,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 13,
+   "via": "7",
+   "victim": 0,
+   "res": "brick",
+   "at": "2026-12-26 12:10:53",
+   "turn": 67,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:11:21",
+   "turn": 67,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:11:21",
+   "turn": 68,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 16,
+   "via": "7",
+   "victim": 2,
+   "res": "brick",
+   "at": "2026-12-26 12:11:22",
+   "turn": 68,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 17,
+   "free": false,
+   "at": "2026-12-26 12:11:22",
+   "turn": 68,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:11:22",
+   "turn": 68,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 6,
+   "at": "2026-12-26 12:11:23",
+   "turn": 69,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:11:23",
+   "turn": 69,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:11:23",
+   "turn": 70,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 6,
+   "via": "7",
+   "victim": 3,
+   "res": "ore",
+   "at": "2026-12-26 12:11:24",
+   "turn": 70,
+   "cur": 1
+  },
+  {
+   "type": "bank",
+   "actor": 1,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:11:24",
+   "turn": 70,
+   "cur": 1
+  },
+  {
+   "type": "buy_dev",
+   "actor": 1,
+   "card": "knight",
+   "at": "2026-12-26 12:11:24",
+   "turn": 70,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:11:24",
+   "turn": 70,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 12,
+   "at": "2026-12-26 12:11:28",
+   "turn": 71,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:11:33",
+   "turn": 71,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 8,
+   "at": "2026-12-26 12:11:33",
+   "turn": 72,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 18,
+   "free": false,
+   "at": "2026-12-26 12:11:33",
+   "turn": 72,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:11:33",
+   "turn": 72,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 4,
+   "at": "2026-12-26 12:11:34",
+   "turn": 73,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:11:34",
+   "turn": 73,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:11:34",
+   "turn": 74,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 12,
+   "via": "7",
+   "victim": 2,
+   "res": "ore",
+   "at": "2026-12-26 12:11:35",
+   "turn": 74,
+   "cur": 1
+  },
+  {
+   "type": "city",
+   "actor": 1,
+   "v": 42,
+   "at": "2026-12-26 12:11:35",
+   "turn": 74,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 26,
+   "free": false,
+   "at": "2026-12-26 12:11:35",
+   "turn": 74,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:11:36",
+   "turn": 74,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:12:00",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 15,
+   "via": "7",
+   "victim": 3,
+   "res": "brick",
+   "at": "2026-12-26 12:12:10",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "mono",
+   "actor": 2,
+   "res": "ore",
+   "at": "2026-12-26 12:14:31",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 2,
+   "give": {
+    "ore": 2
+   },
+   "get": {
+    "sheep": 1
+   },
+   "at": "2026-12-26 12:14:38",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 2,
+   "give": {
+    "ore": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:14:40",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "settle",
+   "actor": 2,
+   "v": 51,
+   "at": "2026-12-26 12:14:42",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:14:45",
+   "turn": 75,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 4,
+   "at": "2026-12-26 12:14:45",
+   "turn": 76,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:14:46",
+   "turn": 76,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:14:46",
+   "turn": 77,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 1,
+   "res": "wheat",
+   "at": "2026-12-26 12:14:46",
+   "turn": 77,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:14:47",
+   "turn": 77,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 12,
+   "via": "knight",
+   "victim": 2,
+   "res": "wheat",
+   "at": "2026-12-26 12:14:47",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:14:48",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 6,
+   "via": "7",
+   "victim": 3,
+   "res": "wheat",
+   "at": "2026-12-26 12:14:48",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "bank",
+   "actor": 1,
+   "ratio": 3,
+   "give": {
+    "wheat": 3
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:14:48",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "settle",
+   "actor": 1,
+   "v": 18,
+   "at": "2026-12-26 12:14:49",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:14:49",
+   "turn": 78,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:14:50",
+   "turn": 79,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 1,
+   "via": "7",
+   "victim": -1,
+   "at": "2026-12-26 12:15:11",
+   "turn": 79,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:15:16",
+   "turn": 79,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 6,
+   "at": "2026-12-26 12:15:16",
+   "turn": 80,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 23,
+   "free": false,
+   "at": "2026-12-26 12:15:16",
+   "turn": 80,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:15:17",
+   "turn": 80,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 6,
+   "at": "2026-12-26 12:15:17",
+   "turn": 81,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:15:17",
+   "turn": 81,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 6,
+   "via": "knight",
+   "victim": 3,
+   "res": "ore",
+   "at": "2026-12-26 12:15:18",
+   "turn": 82,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 9,
+   "at": "2026-12-26 12:15:18",
+   "turn": 82,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:15:18",
+   "turn": 82,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:15:23",
+   "turn": 83,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 1,
+   "via": "7",
+   "victim": 1,
+   "res": "ore",
+   "at": "2026-12-26 12:15:26",
+   "turn": 83,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:15:28",
+   "turn": 83,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 9,
+   "at": "2026-12-26 12:15:28",
+   "turn": 84,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:15:29",
+   "turn": 84,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 7,
+   "at": "2026-12-26 12:15:29",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "discard",
+   "actor": 0,
+   "res": {
+    "brick": 2,
+    "wood": 2
+   },
+   "at": "2026-12-26 12:15:32",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "wood": 2,
+    "brick": 2
+   },
+   "at": "2026-12-26 12:15:32",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "robber",
+   "actor": 0,
+   "tile": 16,
+   "via": "7",
+   "victim": 2,
+   "res": "wood",
+   "at": "2026-12-26 12:15:32",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 25,
+   "free": false,
+   "at": "2026-12-26 12:15:32",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:15:32",
+   "turn": 85,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 9,
+   "at": "2026-12-26 12:15:33",
+   "turn": 86,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:15:33",
+   "turn": 86,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 6,
+   "at": "2026-12-26 12:15:34",
+   "turn": 87,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:16:07",
+   "turn": 87,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:16:11",
+   "turn": 87,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 10,
+   "at": "2026-12-26 12:16:11",
+   "turn": 88,
+   "cur": 3
+  },
+  {
+   "type": "bank",
+   "actor": 3,
+   "ratio": 4,
+   "give": {
+    "wood": 4
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:16:11",
+   "turn": 88,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:16:11",
+   "turn": 88,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 9,
+   "at": "2026-12-26 12:16:12",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:16:12",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "city",
+   "actor": 0,
+   "v": 35,
+   "at": "2026-12-26 12:16:12",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 19,
+   "free": false,
+   "at": "2026-12-26 12:16:13",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:16:13",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:16:13",
+   "turn": 89,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:16:14",
+   "turn": 90,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:16:14",
+   "turn": 90,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 8,
+   "at": "2026-12-26 12:16:16",
+   "turn": 91,
+   "cur": 2
+  },
+  {
+   "type": "buy_dev",
+   "actor": 2,
+   "card": "victory_point",
+   "at": "2026-12-26 12:17:01",
+   "turn": 91,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:17:05",
+   "turn": 91,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 7,
+   "at": "2026-12-26 12:17:05",
+   "turn": 92,
+   "cur": 3
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "wood": 3,
+    "ore": 1,
+    "brick": 1
+   },
+   "at": "2026-12-26 12:17:07",
+   "turn": 92,
+   "cur": 3
+  },
+  {
+   "type": "robber",
+   "actor": 3,
+   "tile": 9,
+   "via": "7",
+   "victim": 0,
+   "res": "sheep",
+   "at": "2026-12-26 12:17:07",
+   "turn": 92,
+   "cur": 3
+  },
+  {
+   "type": "settle",
+   "actor": 3,
+   "v": 21,
+   "at": "2026-12-26 12:17:07",
+   "turn": 92,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:17:07",
+   "turn": 92,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 9,
+   "at": "2026-12-26 12:17:08",
+   "turn": 93,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wood": 1
+   },
+   "at": "2026-12-26 12:17:08",
+   "turn": 93,
+   "cur": 0
+  },
+  {
+   "type": "settle",
+   "actor": 0,
+   "v": 17,
+   "at": "2026-12-26 12:17:08",
+   "turn": 93,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:17:09",
+   "turn": 93,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 6,
+   "at": "2026-12-26 12:17:09",
+   "turn": 94,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:17:09",
+   "turn": 94,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 7,
+   "at": "2026-12-26 12:17:15",
+   "turn": 95,
+   "cur": 2
+  },
+  {
+   "type": "discard",
+   "actor": 3,
+   "res": {
+    "wood": 2,
+    "brick": 2
+   },
+   "at": "2026-12-26 12:18:22",
+   "turn": 95,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 15,
+   "via": "7",
+   "victim": 3,
+   "res": "wood",
+   "at": "2026-12-26 12:18:22",
+   "turn": 95,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:18:34",
+   "turn": 95,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:18:35",
+   "turn": 95,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 9,
+   "at": "2026-12-26 12:18:35",
+   "turn": 96,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 10,
+   "free": false,
+   "at": "2026-12-26 12:18:36",
+   "turn": 96,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 6,
+   "free": false,
+   "at": "2026-12-26 12:18:36",
+   "turn": 96,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:18:36",
+   "turn": 96,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 4,
+   "at": "2026-12-26 12:18:37",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 2,
+   "give": {
+    "brick": 2
+   },
+   "get": {
+    "wood": 1
+   },
+   "at": "2026-12-26 12:18:37",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 11,
+   "free": false,
+   "at": "2026-12-26 12:18:37",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "mono",
+   "actor": 0,
+   "res": "wheat",
+   "at": "2026-12-26 12:18:38",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "city",
+   "actor": 0,
+   "v": 31,
+   "at": "2026-12-26 12:18:38",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:18:38",
+   "turn": 97,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 5,
+   "at": "2026-12-26 12:18:38",
+   "turn": 98,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:18:39",
+   "turn": 98,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 5,
+   "at": "2026-12-26 12:18:41",
+   "turn": 99,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:19:59",
+   "turn": 99,
+   "cur": 2
+  },
+  {
+   "type": "buy_dev",
+   "actor": 2,
+   "card": "knight",
+   "at": "2026-12-26 12:20:03",
+   "turn": 99,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:20:06",
+   "turn": 99,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 6,
+   "at": "2026-12-26 12:20:06",
+   "turn": 100,
+   "cur": 3
+  },
+  {
+   "type": "road",
+   "actor": 3,
+   "e": 9,
+   "free": false,
+   "at": "2026-12-26 12:20:07",
+   "turn": 100,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:20:07",
+   "turn": 100,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 12,
+   "at": "2026-12-26 12:20:07",
+   "turn": 101,
+   "cur": 0
+  },
+  {
+   "type": "bank",
+   "actor": 0,
+   "ratio": 4,
+   "give": {
+    "sheep": 4
+   },
+   "get": {
+    "ore": 1
+   },
+   "at": "2026-12-26 12:20:07",
+   "turn": 101,
+   "cur": 0
+  },
+  {
+   "type": "city",
+   "actor": 0,
+   "v": 34,
+   "at": "2026-12-26 12:20:08",
+   "turn": 101,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:20:08",
+   "turn": 101,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 7,
+   "at": "2026-12-26 12:20:08",
+   "turn": 102,
+   "cur": 1
+  },
+  {
+   "type": "robber",
+   "actor": 1,
+   "tile": 13,
+   "via": "7",
+   "victim": 0,
+   "res": "wheat",
+   "at": "2026-12-26 12:20:09",
+   "turn": 102,
+   "cur": 1
+  },
+  {
+   "type": "bank",
+   "actor": 1,
+   "ratio": 3,
+   "give": {
+    "sheep": 3
+   },
+   "get": {
+    "brick": 1
+   },
+   "at": "2026-12-26 12:20:09",
+   "turn": 102,
+   "cur": 1
+  },
+  {
+   "type": "road",
+   "actor": 1,
+   "e": 12,
+   "free": false,
+   "at": "2026-12-26 12:20:09",
+   "turn": 102,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:20:10",
+   "turn": 102,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 8,
+   "at": "2026-12-26 12:20:16",
+   "turn": 103,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "sheep": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:20:31",
+   "turn": 103,
+   "cur": 2
+  },
+  {
+   "type": "buy_dev",
+   "actor": 2,
+   "card": "knight",
+   "at": "2026-12-26 12:20:33",
+   "turn": 103,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 8,
+   "via": "knight",
+   "victim": -1,
+   "at": "2026-12-26 12:20:46",
+   "turn": 103,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:20:50",
+   "turn": 103,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 10,
+   "at": "2026-12-26 12:20:50",
+   "turn": 104,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:20:51",
+   "turn": 104,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 11,
+   "at": "2026-12-26 12:20:51",
+   "turn": 105,
+   "cur": 0
+  },
+  {
+   "type": "end",
+   "actor": 0,
+   "at": "2026-12-26 12:20:51",
+   "turn": 105,
+   "cur": 0
+  },
+  {
+   "type": "roll",
+   "actor": 1,
+   "n": 8,
+   "at": "2026-12-26 12:20:52",
+   "turn": 106,
+   "cur": 1
+  },
+  {
+   "type": "city",
+   "actor": 1,
+   "v": 9,
+   "at": "2026-12-26 12:20:52",
+   "turn": 106,
+   "cur": 1
+  },
+  {
+   "type": "end",
+   "actor": 1,
+   "at": "2026-12-26 12:20:52",
+   "turn": 106,
+   "cur": 1
+  },
+  {
+   "type": "roll",
+   "actor": 2,
+   "n": 9,
+   "at": "2026-12-26 12:20:56",
+   "turn": 107,
+   "cur": 2
+  },
+  {
+   "type": "robber",
+   "actor": 2,
+   "tile": 9,
+   "via": "knight",
+   "victim": 1,
+   "res": "wood",
+   "at": "2026-12-26 12:21:24",
+   "turn": 107,
+   "cur": 2
+  },
+  {
+   "type": "bank",
+   "actor": 2,
+   "ratio": 3,
+   "give": {
+    "wood": 3
+   },
+   "get": {
+    "wheat": 1
+   },
+   "at": "2026-12-26 12:21:31",
+   "turn": 107,
+   "cur": 2
+  },
+  {
+   "type": "city",
+   "actor": 2,
+   "v": 32,
+   "at": "2026-12-26 12:21:34",
+   "turn": 107,
+   "cur": 2
+  },
+  {
+   "type": "end",
+   "actor": 2,
+   "at": "2026-12-26 12:21:36",
+   "turn": 107,
+   "cur": 2
+  },
+  {
+   "type": "roll",
+   "actor": 3,
+   "n": 5,
+   "at": "2026-12-26 12:21:36",
+   "turn": 108,
+   "cur": 3
+  },
+  {
+   "type": "settle",
+   "actor": 3,
+   "v": 11,
+   "at": "2026-12-26 12:21:37",
+   "turn": 108,
+   "cur": 3
+  },
+  {
+   "type": "end",
+   "actor": 3,
+   "at": "2026-12-26 12:21:37",
+   "turn": 108,
+   "cur": 3
+  },
+  {
+   "type": "roll",
+   "actor": 0,
+   "n": 10,
+   "at": "2026-12-26 12:21:37",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "city",
+   "actor": 0,
+   "v": 17,
+   "at": "2026-12-26 12:21:38",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 7,
+   "free": false,
+   "at": "2026-12-26 12:21:38",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 43,
+   "free": false,
+   "at": "2026-12-26 12:21:38",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 44,
+   "free": false,
+   "at": "2026-12-26 12:21:39",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "road",
+   "actor": 0,
+   "e": 45,
+   "free": false,
+   "at": "2026-12-26 12:21:39",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "vpcard",
+   "actor": 0,
+   "at": "2026-12-26 12:21:39",
+   "turn": 109,
+   "cur": 0
+  },
+  {
+   "type": "end_game",
+   "actor": 0,
+   "text": "最終得点（未公開の勝利点カードを含む）: NegiBot2（オレンジ） 11点 / NegiBot2（青） 8点 / ねぎ塩 7点 / NegiBot2（白） 6点",
+   "at": "2026-12-26 12:21:39",
+   "turn": 109,
+   "cur": 0
+  }
+ ],
+ "geometry": {
+  "tiles": [
+   {
+    "id": 1,
+    "row": 0,
+    "col": 0,
+    "resource": "sheep",
+    "number": 8,
+    "vertices": [
+     5,
+     9,
+     13,
+     8,
+     4,
+     1
+    ]
+   },
+   {
+    "id": 2,
+    "row": 0,
+    "col": 1,
+    "resource": "wood",
+    "number": 3,
+    "vertices": [
+     6,
+     10,
+     14,
+     9,
+     5,
+     2
+    ]
+   },
+   {
+    "id": 3,
+    "row": 0,
+    "col": 2,
+    "resource": "brick",
+    "number": 6,
+    "vertices": [
+     7,
+     11,
+     15,
+     10,
+     6,
+     3
+    ]
+   },
+   {
+    "id": 4,
+    "row": 1,
+    "col": 0,
+    "resource": "desert",
+    "number": null,
+    "vertices": [
+     13,
+     18,
+     23,
+     17,
+     12,
+     8
+    ]
+   },
+   {
+    "id": 5,
+    "row": 1,
+    "col": 1,
+    "resource": "wood",
+    "number": 4,
+    "vertices": [
+     14,
+     19,
+     24,
+     18,
+     13,
+     9
+    ]
+   },
+   {
+    "id": 6,
+    "row": 1,
+    "col": 2,
+    "resource": "wood",
+    "number": 9,
+    "vertices": [
+     15,
+     20,
+     25,
+     19,
+     14,
+     10
+    ]
+   },
+   {
+    "id": 7,
+    "row": 1,
+    "col": 3,
+    "resource": "sheep",
+    "number": 2,
+    "vertices": [
+     16,
+     21,
+     26,
+     20,
+     15,
+     11
+    ]
+   },
+   {
+    "id": 8,
+    "row": 2,
+    "col": 0,
+    "resource": "ore",
+    "number": 10,
+    "vertices": [
+     23,
+     29,
+     34,
+     28,
+     22,
+     17
+    ]
+   },
+   {
+    "id": 9,
+    "row": 2,
+    "col": 1,
+    "resource": "sheep",
+    "number": 5,
+    "vertices": [
+     24,
+     30,
+     35,
+     29,
+     23,
+     18
+    ]
+   },
+   {
+    "id": 10,
+    "row": 2,
+    "col": 2,
+    "resource": "wheat",
+    "number": 11,
+    "vertices": [
+     25,
+     31,
+     36,
+     30,
+     24,
+     19
+    ]
+   },
+   {
+    "id": 11,
+    "row": 2,
+    "col": 3,
+    "resource": "wood",
+    "number": 10,
+    "vertices": [
+     26,
+     32,
+     37,
+     31,
+     25,
+     20
+    ]
+   },
+   {
+    "id": 12,
+    "row": 2,
+    "col": 4,
+    "resource": "sheep",
+    "number": 5,
+    "vertices": [
+     27,
+     33,
+     38,
+     32,
+     26,
+     21
+    ]
+   },
+   {
+    "id": 13,
+    "row": 3,
+    "col": 0,
+    "resource": "brick",
+    "number": 9,
+    "vertices": [
+     35,
+     40,
+     44,
+     39,
+     34,
+     29
+    ]
+   },
+   {
+    "id": 14,
+    "row": 3,
+    "col": 1,
+    "resource": "ore",
+    "number": 6,
+    "vertices": [
+     36,
+     41,
+     45,
+     40,
+     35,
+     30
+    ]
+   },
+   {
+    "id": 15,
+    "row": 3,
+    "col": 2,
+    "resource": "brick",
+    "number": 3,
+    "vertices": [
+     37,
+     42,
+     46,
+     41,
+     36,
+     31
+    ]
+   },
+   {
+    "id": 16,
+    "row": 3,
+    "col": 3,
+    "resource": "ore",
+    "number": 8,
+    "vertices": [
+     38,
+     43,
+     47,
+     42,
+     37,
+     32
+    ]
+   },
+   {
+    "id": 17,
+    "row": 4,
+    "col": 0,
+    "resource": "wheat",
+    "number": 12,
+    "vertices": [
+     45,
+     49,
+     52,
+     48,
+     44,
+     40
+    ]
+   },
+   {
+    "id": 18,
+    "row": 4,
+    "col": 1,
+    "resource": "wheat",
+    "number": 11,
+    "vertices": [
+     46,
+     50,
+     53,
+     49,
+     45,
+     41
+    ]
+   },
+   {
+    "id": 19,
+    "row": 4,
+    "col": 2,
+    "resource": "wheat",
+    "number": 4,
+    "vertices": [
+     47,
+     51,
+     54,
+     50,
+     46,
+     42
+    ]
+   }
+  ],
+  "vertices": [
+   {
+    "id": 1,
+    "tiles": [
+     1
+    ],
+    "neighbors": [
+     4,
+     5
+    ]
+   },
+   {
+    "id": 2,
+    "tiles": [
+     2
+    ],
+    "neighbors": [
+     5,
+     6
+    ]
+   },
+   {
+    "id": 3,
+    "tiles": [
+     3
+    ],
+    "neighbors": [
+     6,
+     7
+    ]
+   },
+   {
+    "id": 4,
+    "tiles": [
+     1
+    ],
+    "neighbors": [
+     1,
+     8
+    ]
+   },
+   {
+    "id": 5,
+    "tiles": [
+     1,
+     2
+    ],
+    "neighbors": [
+     1,
+     2,
+     9
+    ]
+   },
+   {
+    "id": 6,
+    "tiles": [
+     2,
+     3
+    ],
+    "neighbors": [
+     2,
+     3,
+     10
+    ]
+   },
+   {
+    "id": 7,
+    "tiles": [
+     3
+    ],
+    "neighbors": [
+     3,
+     11
+    ]
+   },
+   {
+    "id": 8,
+    "tiles": [
+     1,
+     4
+    ],
+    "neighbors": [
+     4,
+     12,
+     13
+    ]
+   },
+   {
+    "id": 9,
+    "tiles": [
+     1,
+     2,
+     5
+    ],
+    "neighbors": [
+     5,
+     13,
+     14
+    ]
+   },
+   {
+    "id": 10,
+    "tiles": [
+     2,
+     3,
+     6
+    ],
+    "neighbors": [
+     6,
+     14,
+     15
+    ]
+   },
+   {
+    "id": 11,
+    "tiles": [
+     3,
+     7
+    ],
+    "neighbors": [
+     7,
+     15,
+     16
+    ]
+   },
+   {
+    "id": 12,
+    "tiles": [
+     4
+    ],
+    "neighbors": [
+     8,
+     17
+    ]
+   },
+   {
+    "id": 13,
+    "tiles": [
+     1,
+     4,
+     5
+    ],
+    "neighbors": [
+     8,
+     9,
+     18
+    ]
+   },
+   {
+    "id": 14,
+    "tiles": [
+     2,
+     5,
+     6
+    ],
+    "neighbors": [
+     9,
+     10,
+     19
+    ]
+   },
+   {
+    "id": 15,
+    "tiles": [
+     3,
+     6,
+     7
+    ],
+    "neighbors": [
+     10,
+     11,
+     20
+    ]
+   },
+   {
+    "id": 16,
+    "tiles": [
+     7
+    ],
+    "neighbors": [
+     11,
+     21
+    ]
+   },
+   {
+    "id": 17,
+    "tiles": [
+     4,
+     8
+    ],
+    "neighbors": [
+     12,
+     22,
+     23
+    ]
+   },
+   {
+    "id": 18,
+    "tiles": [
+     4,
+     5,
+     9
+    ],
+    "neighbors": [
+     13,
+     23,
+     24
+    ]
+   },
+   {
+    "id": 19,
+    "tiles": [
+     5,
+     6,
+     10
+    ],
+    "neighbors": [
+     14,
+     24,
+     25
+    ]
+   },
+   {
+    "id": 20,
+    "tiles": [
+     6,
+     7,
+     11
+    ],
+    "neighbors": [
+     15,
+     25,
+     26
+    ]
+   },
+   {
+    "id": 21,
+    "tiles": [
+     7,
+     12
+    ],
+    "neighbors": [
+     16,
+     26,
+     27
+    ]
+   },
+   {
+    "id": 22,
+    "tiles": [
+     8
+    ],
+    "neighbors": [
+     17,
+     28
+    ]
+   },
+   {
+    "id": 23,
+    "tiles": [
+     4,
+     8,
+     9
+    ],
+    "neighbors": [
+     17,
+     18,
+     29
+    ]
+   },
+   {
+    "id": 24,
+    "tiles": [
+     5,
+     9,
+     10
+    ],
+    "neighbors": [
+     18,
+     19,
+     30
+    ]
+   },
+   {
+    "id": 25,
+    "tiles": [
+     6,
+     10,
+     11
+    ],
+    "neighbors": [
+     19,
+     20,
+     31
+    ]
+   },
+   {
+    "id": 26,
+    "tiles": [
+     7,
+     11,
+     12
+    ],
+    "neighbors": [
+     20,
+     21,
+     32
+    ]
+   },
+   {
+    "id": 27,
+    "tiles": [
+     12
+    ],
+    "neighbors": [
+     21,
+     33
+    ]
+   },
+   {
+    "id": 28,
+    "tiles": [
+     8
+    ],
+    "neighbors": [
+     22,
+     34
+    ]
+   },
+   {
+    "id": 29,
+    "tiles": [
+     8,
+     9,
+     13
+    ],
+    "neighbors": [
+     23,
+     34,
+     35
+    ]
+   },
+   {
+    "id": 30,
+    "tiles": [
+     9,
+     10,
+     14
+    ],
+    "neighbors": [
+     24,
+     35,
+     36
+    ]
+   },
+   {
+    "id": 31,
+    "tiles": [
+     10,
+     11,
+     15
+    ],
+    "neighbors": [
+     25,
+     36,
+     37
+    ]
+   },
+   {
+    "id": 32,
+    "tiles": [
+     11,
+     12,
+     16
+    ],
+    "neighbors": [
+     26,
+     37,
+     38
+    ]
+   },
+   {
+    "id": 33,
+    "tiles": [
+     12
+    ],
+    "neighbors": [
+     27,
+     38
+    ]
+   },
+   {
+    "id": 34,
+    "tiles": [
+     8,
+     13
+    ],
+    "neighbors": [
+     28,
+     29,
+     39
+    ]
+   },
+   {
+    "id": 35,
+    "tiles": [
+     9,
+     13,
+     14
+    ],
+    "neighbors": [
+     29,
+     30,
+     40
+    ]
+   },
+   {
+    "id": 36,
+    "tiles": [
+     10,
+     14,
+     15
+    ],
+    "neighbors": [
+     30,
+     31,
+     41
+    ]
+   },
+   {
+    "id": 37,
+    "tiles": [
+     11,
+     15,
+     16
+    ],
+    "neighbors": [
+     31,
+     32,
+     42
+    ]
+   },
+   {
+    "id": 38,
+    "tiles": [
+     12,
+     16
+    ],
+    "neighbors": [
+     32,
+     33,
+     43
+    ]
+   },
+   {
+    "id": 39,
+    "tiles": [
+     13
+    ],
+    "neighbors": [
+     34,
+     44
+    ]
+   },
+   {
+    "id": 40,
+    "tiles": [
+     13,
+     14,
+     17
+    ],
+    "neighbors": [
+     35,
+     44,
+     45
+    ]
+   },
+   {
+    "id": 41,
+    "tiles": [
+     14,
+     15,
+     18
+    ],
+    "neighbors": [
+     36,
+     45,
+     46
+    ]
+   },
+   {
+    "id": 42,
+    "tiles": [
+     15,
+     16,
+     19
+    ],
+    "neighbors": [
+     37,
+     46,
+     47
+    ]
+   },
+   {
+    "id": 43,
+    "tiles": [
+     16
+    ],
+    "neighbors": [
+     38,
+     47
+    ]
+   },
+   {
+    "id": 44,
+    "tiles": [
+     13,
+     17
+    ],
+    "neighbors": [
+     39,
+     40,
+     48
+    ]
+   },
+   {
+    "id": 45,
+    "tiles": [
+     14,
+     17,
+     18
+    ],
+    "neighbors": [
+     40,
+     41,
+     49
+    ]
+   },
+   {
+    "id": 46,
+    "tiles": [
+     15,
+     18,
+     19
+    ],
+    "neighbors": [
+     41,
+     42,
+     50
+    ]
+   },
+   {
+    "id": 47,
+    "tiles": [
+     16,
+     19
+    ],
+    "neighbors": [
+     42,
+     43,
+     51
+    ]
+   },
+   {
+    "id": 48,
+    "tiles": [
+     17
+    ],
+    "neighbors": [
+     44,
+     52
+    ]
+   },
+   {
+    "id": 49,
+    "tiles": [
+     17,
+     18
+    ],
+    "neighbors": [
+     45,
+     52,
+     53
+    ]
+   },
+   {
+    "id": 50,
+    "tiles": [
+     18,
+     19
+    ],
+    "neighbors": [
+     46,
+     53,
+     54
+    ]
+   },
+   {
+    "id": 51,
+    "tiles": [
+     19
+    ],
+    "neighbors": [
+     47,
+     54
+    ]
+   },
+   {
+    "id": 52,
+    "tiles": [
+     17
+    ],
+    "neighbors": [
+     48,
+     49
+    ]
+   },
+   {
+    "id": 53,
+    "tiles": [
+     18
+    ],
+    "neighbors": [
+     49,
+     50
+    ]
+   },
+   {
+    "id": 54,
+    "tiles": [
+     19
+    ],
+    "neighbors": [
+     50,
+     51
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "id": 1,
+    "vertices": [
+     1,
+     4
+    ],
+    "coast": true,
+    "port": "any"
+   },
+   {
+    "id": 2,
+    "vertices": [
+     1,
+     5
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 3,
+    "vertices": [
+     2,
+     5
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 4,
+    "vertices": [
+     2,
+     6
+    ],
+    "coast": true,
+    "port": "any"
+   },
+   {
+    "id": 5,
+    "vertices": [
+     3,
+     6
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 6,
+    "vertices": [
+     3,
+     7
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 7,
+    "vertices": [
+     4,
+     8
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 8,
+    "vertices": [
+     5,
+     9
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 9,
+    "vertices": [
+     6,
+     10
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 10,
+    "vertices": [
+     7,
+     11
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 11,
+    "vertices": [
+     8,
+     12
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 12,
+    "vertices": [
+     8,
+     13
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 13,
+    "vertices": [
+     9,
+     13
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 14,
+    "vertices": [
+     9,
+     14
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 15,
+    "vertices": [
+     10,
+     14
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 16,
+    "vertices": [
+     10,
+     15
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 17,
+    "vertices": [
+     11,
+     15
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 18,
+    "vertices": [
+     11,
+     16
+    ],
+    "coast": true,
+    "port": "sheep"
+   },
+   {
+    "id": 19,
+    "vertices": [
+     12,
+     17
+    ],
+    "coast": true,
+    "port": "wheat"
+   },
+   {
+    "id": 20,
+    "vertices": [
+     13,
+     18
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 21,
+    "vertices": [
+     14,
+     19
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 22,
+    "vertices": [
+     15,
+     20
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 23,
+    "vertices": [
+     16,
+     21
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 24,
+    "vertices": [
+     17,
+     22
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 25,
+    "vertices": [
+     17,
+     23
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 26,
+    "vertices": [
+     18,
+     23
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 27,
+    "vertices": [
+     18,
+     24
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 28,
+    "vertices": [
+     19,
+     24
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 29,
+    "vertices": [
+     19,
+     25
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 30,
+    "vertices": [
+     20,
+     25
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 31,
+    "vertices": [
+     20,
+     26
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 32,
+    "vertices": [
+     21,
+     26
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 33,
+    "vertices": [
+     21,
+     27
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 34,
+    "vertices": [
+     22,
+     28
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 35,
+    "vertices": [
+     23,
+     29
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 36,
+    "vertices": [
+     24,
+     30
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 37,
+    "vertices": [
+     25,
+     31
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 38,
+    "vertices": [
+     26,
+     32
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 39,
+    "vertices": [
+     27,
+     33
+    ],
+    "coast": true,
+    "port": "ore"
+   },
+   {
+    "id": 40,
+    "vertices": [
+     28,
+     34
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 41,
+    "vertices": [
+     29,
+     34
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 42,
+    "vertices": [
+     29,
+     35
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 43,
+    "vertices": [
+     30,
+     35
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 44,
+    "vertices": [
+     30,
+     36
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 45,
+    "vertices": [
+     31,
+     36
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 46,
+    "vertices": [
+     31,
+     37
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 47,
+    "vertices": [
+     32,
+     37
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 48,
+    "vertices": [
+     32,
+     38
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 49,
+    "vertices": [
+     33,
+     38
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 50,
+    "vertices": [
+     34,
+     39
+    ],
+    "coast": true,
+    "port": "brick"
+   },
+   {
+    "id": 51,
+    "vertices": [
+     35,
+     40
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 52,
+    "vertices": [
+     36,
+     41
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 53,
+    "vertices": [
+     37,
+     42
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 54,
+    "vertices": [
+     38,
+     43
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 55,
+    "vertices": [
+     39,
+     44
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 56,
+    "vertices": [
+     40,
+     44
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 57,
+    "vertices": [
+     40,
+     45
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 58,
+    "vertices": [
+     41,
+     45
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 59,
+    "vertices": [
+     41,
+     46
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 60,
+    "vertices": [
+     42,
+     46
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 61,
+    "vertices": [
+     42,
+     47
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 62,
+    "vertices": [
+     43,
+     47
+    ],
+    "coast": true,
+    "port": "any"
+   },
+   {
+    "id": 63,
+    "vertices": [
+     44,
+     48
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 64,
+    "vertices": [
+     45,
+     49
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 65,
+    "vertices": [
+     46,
+     50
+    ],
+    "coast": false,
+    "port": null
+   },
+   {
+    "id": 66,
+    "vertices": [
+     47,
+     51
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 67,
+    "vertices": [
+     48,
+     52
+    ],
+    "coast": true,
+    "port": "wood"
+   },
+   {
+    "id": 68,
+    "vertices": [
+     49,
+     52
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 69,
+    "vertices": [
+     49,
+     53
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 70,
+    "vertices": [
+     50,
+     53
+    ],
+    "coast": true,
+    "port": "any"
+   },
+   {
+    "id": 71,
+    "vertices": [
+     50,
+     54
+    ],
+    "coast": true,
+    "port": null
+   },
+   {
+    "id": 72,
+    "vertices": [
+     51,
+     54
+    ],
+    "coast": true,
+    "port": null
+   }
+  ]
+ }
+}

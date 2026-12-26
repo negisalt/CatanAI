@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カタンの卓</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --felt:#17403f;--felt2:#0f3130;--card:#fbf7ec;--ink:#23291f;--mut:#6a6d5c;--line:#d9d2bd;
+  --go:#b8431f;--go-ink:#fff;--soft:#ece5d1;--ok:#2f6b3c;--glow:#ffd84d;
+  --wood:#2f6a3a;--brick:#b4532a;--sheep:#86ad3c;--wheat:#dba92c;--ore:#77808c;--desert:#d8c491;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--felt);color:var(--ink);font:15px/1.5 "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;min-height:38px}
+button:hover:not(:disabled){border-color:#8d8768}
+button:disabled{opacity:.42;cursor:default}
+button.go{background:var(--go);border-color:var(--go);color:var(--go-ink);font-weight:700}
+button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+button.link{border:0;background:none;padding:4px;min-height:0;text-decoration:underline}
+:focus-visible{outline:3px solid #3f8fd6;outline-offset:2px}
+h1,h2,p{margin:0}
+a{color:inherit;text-decoration:none}
+h2{font-size:14px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;padding:12px;max-width:1400px;margin:auto}
+.left,.right{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--card);border-radius:12px;padding:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.boardbox{background:var(--felt2);border-radius:12px;position:relative}
+.boardbox svg{display:block;width:100%;height:auto;max-height:calc(100vh - 262px);min-height:300px}
+.dice{position:absolute;left:12px;top:12px;display:flex;gap:6px}
+.dice b{width:36px;height:36px;border-radius:8px;background:#fff;display:grid;place-items:center;font-size:20px}
+.dice b+b{background:#d33f2c;color:#fff}
+.bankinfo{position:absolute;right:12px;top:12px;color:#d5e4df;font-size:12px;text-align:right;line-height:1.6}
+.say{font-size:17px;font-weight:700;flex:1 1 220px}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:2px;border-radius:5px;padding:0 6px;min-width:26px;height:24px;color:#fff;font-weight:700;font-size:13px;white-space:nowrap}
+.r0,.r1,.r4{color:#fff}
+.r0{background:var(--wood)}.r1{background:var(--brick)}.r2{background:var(--sheep);color:#1d2a08}.r3{background:var(--wheat);color:#33260a}.r4{background:var(--ore)}
+.hand{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.res{border:0;border-radius:9px;padding:6px 4px;text-align:center;font-weight:700;min-height:54px;line-height:1.25;display:block;width:100%}
+.res b{display:block;font-size:20px}
+.res.zero{opacity:.38}
+.res.pick{box-shadow:0 0 0 3px var(--glow)}
+.players{display:grid;gap:6px}
+.pl{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:3px 9px;align-items:center;padding:7px 9px;border-radius:9px;background:#fff;border:2px solid transparent}
+.pl.me{background:#fff3cf}
+.pl.turn{border-color:var(--go)}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid #0005}
+.pl .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .vp{font-weight:700;font-size:18px}
+.pl .st{grid-column:2/4;font-size:12.5px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 10px}
+.pl .st .has{color:var(--go);font-weight:700}
+.offer{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.offer.need{border:2px solid var(--go)}
+.offer.done{opacity:.62}
+.deal{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:6px 0;align-items:center}
+.deal>span:nth-child(odd){font-size:13px;color:var(--mut)}
+.ans{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line);min-height:38px}
+.pickgrid{display:grid;grid-template-columns:52px repeat(5,minmax(0,1fr));gap:5px;align-items:center;margin:8px 0}
+.pickgrid .cell{display:flex;flex-direction:column;gap:3px}
+.pickgrid .cell button{padding:0;min-height:34px;border:0;color:#fff;font-weight:700}
+.pickgrid .cell button.r2{color:#1d2a08}.pickgrid .cell button.r3{color:#33260a}
+.pickgrid .cell button.minus{background:var(--soft);color:var(--ink);min-height:26px}
+.pickgrid .faint{opacity:.45}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.log{max-height:230px;overflow:auto;font-size:13px;margin-top:6px}
+.log div{padding:3px 0;border-bottom:1px solid #e8e1cc}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#23291f;color:#fff;padding:10px 16px;border-radius:9px;max-width:92vw;z-index:9}
+.lobby{max-width:560px;margin:5vh auto;padding:0 12px;display:grid;gap:12px}
+.lobby h1{color:#fff;font-size:28px}
+.lobby .sub{color:#cfe0db}
+.lobby input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%;min-height:42px}
+.lobby label{display:block;font-weight:700;margin-bottom:4px}
+.field{margin-bottom:14px}
+.url{font-size:18px;font-weight:700;user-select:all;overflow-wrap:anywhere}
+.spot{cursor:pointer}
+.spot:focus{outline:none}.spot:focus-visible .ring{stroke:#fff;stroke-width:.11}
+@media (prefers-reduced-motion:no-preference){.spot .ring{animation:p 1.3s ease-in-out infinite alternate}@keyframes p{from{opacity:.55}to{opacity:1}}}
+@media (max-width:900px){
+  .app{display:flex;flex-direction:column;padding:8px;gap:8px}
+  .left,.right{display:contents}
+  .app>*,.left>*,.right>*{order:5}
+  #players{order:1}#boardbox{order:2}#act{order:3}#nego{order:4}
+  .players{grid-template-columns:1fr 1fr}
+  .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
+  .boardbox svg{max-height:none;min-height:0}
+  .bankinfo{position:static;text-align:center;padding:0 8px 8px}.bankinfo br{display:none}
+  .pl .you{display:none}
+  #act{position:sticky;bottom:0;z-index:4;box-shadow:0 -4px 14px #0004}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+"use strict";
+const RN=['木','土','羊','麦','鉄'],RK={wood:0,brick:1,sheep:2,wheat:3,ore:4};
+const DEV=['騎士','収穫','独占','街道建設','勝利点'],DEVKEY={knight:0,year_of_plenty:1,monopoly:2,road_building:3,victory_point:4};
+const DOTS={2:1,3:2,4:3,5:4,6:5,8:5,9:4,10:3,11:2,12:1};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S=null,token=null,mode=null,sel=null,draft=null,tab='nego',yop=[],card=null,lastGame=null,busy=false;
+try{token=localStorage.getItem('catan-token')}catch{}
+const zero=()=>[0,0,0,0,0];
+const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
+draft=newDraft();
+let form={people:1,size:4,pace:'normal',name:''};
+try{form.name=localStorage.getItem('catan-name')||''}catch{}
+
+/* ---------- 通信 ---------- */
+async function post(path,body){
+  if(busy)return null;
+  busy=true;
+  try{
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){toast(d.error||'操作できませんでした');return null}
+    return d;
+  }catch{toast('サーバーにつながりません。PowerShellの画面を確かめてください');return null}
+  finally{busy=false}
+}
+const act=(what,more={})=>post('/api/act',{token,do:what,...more});
+const move=key=>{mode=null;sel=null;card=null;yop=[];return act('move',{key})};
+let toastTimer;
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,4200)}
+let poll=null;
+async function loop(){
+  for(;;){
+    poll=new AbortController();
+    try{
+      const r=await fetch(`/api/state?since=${S?S.version:0}&token=${encodeURIComponent(token||'')}`,{signal:poll.signal});
+      if(!r.ok)throw 0;
+      const d=await r.json();
+      if(!S||d.version!==S.version||d.me!==S.me){S=d;update()}
+    }catch(e){
+      if(e&&e.name==='AbortError')continue;
+      if(S)toast('サーバーとの接続を待っています…');
+      await new Promise(f=>setTimeout(f,1500));
+    }
+  }
+}
+function saveToken(t){token=t;try{t?localStorage.setItem('catan-token',t):localStorage.removeItem('catan-token')}catch{}S=null;poll?.abort()}
+
+function update(){
+  if(S.phase!=='lobby'){
+    if(S.game!==lastGame){lastGame=S.game;draft=newDraft();mode=sel=card=null;yop=[];tab='nego'}
+    if(!S.moves.length){mode=null;sel=null;card=null;yop=[]}
+    if(!S.canTrade)draft=newDraft();
+    if(draft.parent&&!S.offers.some(o=>o.id===draft.parent&&o.status==='open'))draft=newDraft();
+  }
+  render();
+}
+
+/* ---------- 部品 ---------- */
+const P=i=>i===S.me?'あなた':esc(S.players[i].name);
+const chips=a=>a.map((k,r)=>k?`<span class="chip r${r}">${RN[r]}${k>1?'×'+k:''}</span>`:'').join(' ')||'なし';
+const bagArr=o=>{const a=zero();for(const k in o||{})a[RK[k]]=o[k];return a};
+const btn=(k,label,cls='',dis=false)=>`<button data-k="${k}" class="${cls}"${dis?' disabled':''}>${label}</button>`;
+const can=k=>S.moves.includes(k);
+const group=p=>S.moves.filter(m=>m.startsWith(p+':')).map(m=>m.split(':').slice(1).map(Number));
+const hand=()=>S.me!=null?S.players[S.me].hand:zero();
+
+/* ---------- 盤 ---------- */
+function layout(){
+  const cnt=[3,4,5,4,3],V={},T=[];
+  S.tiles.forEach(([row,col],i)=>{
+    const cx=(col-(cnt[row]-1)/2)*Math.sqrt(3),cy=row*1.5;T.push([cx,cy]);
+    S.nodes[i].forEach((v,k)=>{const a=(60*k-30)*Math.PI/180;V[v]=[cx+Math.cos(a),cy+Math.sin(a)]});
+  });
+  return{T,V};
+}
+const pts=a=>a.map(p=>p.map(x=>x.toFixed(3)).join()).join(' ');
+function house(x,y,t,c){
+  const s=t==='c'?[[-.27,.2],[-.27,-.08],[-.13,-.24],[0,-.08],[.27,-.08],[.27,.2]]:[[-.17,.17],[-.17,-.05],[0,-.22],[.17,-.05],[.17,.17]];
+  return`<polygon points="${pts(s.map(p=>[p[0]+x,p[1]+y]))}" fill="${c}" stroke="#1b1b1b" stroke-width=".045" stroke-linejoin="round"/>`;
+}
+function board(){
+  const{T,V}=layout(),fill={wood:'--wood',brick:'--brick',sheep:'--sheep',wheat:'--wheat',ore:'--ore',desert:'--desert'};
+  const mid=e=>{const[a,b]=S.edges[e-1];return[(V[a][0]+V[b][0])/2,(V[a][1]+V[b][1])/2]};
+  let h='';
+  S.tiles.forEach(([,,r,n],i)=>{
+    const[x,y]=T[i];
+    h+=`<polygon points="${pts(S.nodes[i].map(v=>V[v]))}" fill="var(${fill[r]})" stroke="#efe4c4" stroke-width=".07"/>`;
+    h+=`<text x="${x}" y="${y-.42}" font-size=".3" text-anchor="middle" fill="${r==='sheep'||r==='wheat'||r==='desert'?'#2b2a14':'#fff'}" font-weight="700">${r==='desert'?'砂漠':RN[RK[r]]}</text>`;
+    if(n){const hot=n===6||n===8;
+      h+=`<circle cx="${x}" cy="${y+.12}" r=".36" fill="#fdf6e0"/><text x="${x}" y="${y+.2}" font-size=".38" font-weight="700" text-anchor="middle" fill="${hot?'#c3271b':'#222'}">${n}</text>`;
+      for(let k=0;k<DOTS[n];k++)h+=`<circle cx="${x+(k-(DOTS[n]-1)/2)*.09}" cy="${y+.33}" r=".03" fill="${hot?'#c3271b':'#222'}"/>`}
+  });
+  for(const e in S.ports){
+    const[a,b]=S.edges[e-1],m=mid(e),t=S.nodes.findIndex(q=>q.includes(a)&&q.includes(b)),c=T[t];
+    const d=[m[0]-c[0],m[1]-c[1]],x=m[0]+d[0]*.62,y=m[1]+d[1]*.62,r=S.ports[e];
+    for(const v of[a,b])h+=`<line x1="${V[v][0]}" y1="${V[v][1]}" x2="${x}" y2="${y}" stroke="#cdb98a" stroke-width=".06"/>`;
+    h+=`<circle cx="${x}" cy="${y}" r=".33" fill="${r==='any'?'#f3ead2':`var(${fill[r]})`}" stroke="#cdb98a" stroke-width=".04"/><text x="${x}" y="${y+.09}" font-size=".25" font-weight="700" text-anchor="middle" fill="${r==='any'||r==='sheep'||r==='wheat'?'#222':'#fff'}">${r==='any'?'3:1':RN[RK[r]]+'2'}</text>`;
+  }
+  const road=(e,c,extra='')=>{const[a,b]=S.edges[e-1].map(v=>V[v]),q=.17,l=(p,o)=>[p[0]+(o[0]-p[0])*q,p[1]+(o[1]-p[1])*q],[x,y]=l(a,b),[z,w]=l(b,a);
+    return`<line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="#1b1b1b" stroke-width=".2" stroke-linecap="round" ${extra}/><line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="${c}" stroke-width=".13" stroke-linecap="round" ${extra}/>`};
+  for(const[e,p]of S.roads)h+=road(e,S.players[p].color);
+  for(const[v,p,t]of S.buildings)h+=house(...V[v],t,S.players[p].color);
+  const[rx,ry]=T[S.robber-1];
+  h+=`<g transform="translate(${rx-.5},${ry+.02})" fill="#111" stroke="#fff" stroke-width=".035"><path d="M-.2 .4 Q-.17 0 0 0 Q.17 0 .2 .4Z"/><circle cy="-.1" r=".15"/></g>`;
+  const mineC=S.me!=null?S.players[S.me].color:'#fff',m=spotMode();
+  const spot=(key,x,y,r,name)=>{const on=sel===key;return`<g class="spot" data-spot="${key}" role="button" tabindex="0" aria-label="${name}"><circle cx="${x}" cy="${y}" r="${r+.12}" fill="transparent"/><circle class="ring" cx="${x}" cy="${y}" r="${r}" fill="${on?mineC:'#ffd84d55'}" stroke="#ffd84d" stroke-width="${on?.1:.06}"/></g>`};
+  if(m==='settle'||m==='city')for(const[v]of group(m))h+=spot(`${m}:${v}`,...V[v],m==='city'?.34:.2,`${v}番の${m==='city'?'都市':'開拓地'}候補`);
+  if(m==='road')for(const[e]of group('road'))h+=spot(`road:${e}`,...mid(e),.17,`${e}番の道候補`);
+  if(m==='robber')for(const t of new Set(group('robber').map(a=>a[0])))h+=spot(`robber:${t}`,T[t-1][0],T[t-1][1]+.12,.44,`${t}番のタイルへ盗賊`);
+  return`<svg viewBox="-5.35 -2.05 10.7 10.1" role="img" aria-label="カタンの盤">${h}</svg>`;
+}
+function spotMode(){
+  if(!S.moves.length)return null;
+  if(S.phase==='robber')return'robber';
+  if(S.phase==='setup')return S.moves[0].split(':')[0];
+  if(S.phase==='roads')return'road';
+  return mode;
+}
+
+/* ---------- 操作欄 ---------- */
+function status(){
+  const a=P(S.actor);
+  if(S.phase==='over')return S.winner===S.me?'あなたの勝ちです！':`${P(S.winner)}の勝ちです`;
+  if(S.me==null||S.actor!==S.me){
+    if(S.turn===S.me&&S.phase==='discard')return`${a}が捨て札を選んでいます`;
+    const wait=S.offers.find(o=>o.status==='open'&&o.replies[S.me]==='wait');
+    if(wait)return`${P(wait.frm)}から交渉が来ています`;
+    return{setup:`${a}が初期配置を選んでいます`,discard:`${a}が捨て札を選んでいます`,robber:`${a}が盗賊を動かしています`}[S.phase]||`${P(S.turn)}の番です`;
+  }
+  if(S.phase==='setup')return S.moves[0].startsWith('road')?'置いた開拓地につなげる道を選んでください':'開拓地を置く場所を選んでください';
+  if(S.phase==='discard')return`7が出ました。あと${S.discard}枚、捨てるカードを下の手札から選んでください`;
+  if(S.phase==='robber')return'盗賊を置くタイルを選んでください';
+  if(S.phase==='roads')return`無料の道を置いてください（あと${S.free}本）`;
+  if(!S.rolled)return'あなたの番です。サイコロを振ってください';
+  return'あなたの番です';
+}
+function actions(){
+  let h=`<div class="row"><div class="say" aria-live="polite">${status()}</div>`;
+  if(S.phase==='over'){
+    h+=`<a href="/api/log" download>${'<button tabindex="-1">記録（JSON）を保存</button>'}</a>${S.host?btn('again','次の対局を用意','go'):''}</div>`;
+    return h;
+  }
+  if(S.moves.length&&S.phase==='turn'){
+    if(can('roll'))h+=btn('mv:roll','サイコロを振る','go');
+    if(can('end'))h+=btn('mv:end','ターンを終える','go');
+  }
+  h+='</div>';
+  if(sel&&sel.startsWith('robber:')){
+    const t=+sel.split(':')[1],vs=group('robber').filter(a=>a[0]===t).map(a=>a[1]);
+    h+=`<div class="row" style="margin-top:8px">${vs.map(v=>btn(`mv:robber:${t}:${v}`,v<0?'ここに置く':`${P(v)}から1枚奪う`,'go')).join('')}</div>`;
+  }else if(sel)h+=`<div class="row" style="margin-top:8px">${btn('mv:'+sel,'ここに置く','go')}<span class="mut">別の場所を選び直せます</span></div>`;
+  if(S.moves.length&&S.phase==='turn'&&S.rolled){
+    const b=(k,l)=>btn('mode:'+k,l,mode===k?'on':'',!group(k).length);
+    h+=`<div class="row" style="margin-top:8px">${b('road',`道 ${chips([1,1,0,0,0])}`)}${b('settle',`開拓地 ${chips([1,1,1,1,0])}`)}${b('city',`都市 ${chips([0,0,0,2,3])}`)}${btn('mv:dev',`発展カード ${chips([0,0,1,1,1])}`,'',!can('dev'))}</div>`;
+  }
+  if(S.me!=null)h+=myCards();
+  return h;
+}
+function myCards(){
+  const me=S.players[S.me],dis=S.phase==='discard'&&S.actor===S.me;
+  let h=`<div class="hand" style="margin-top:10px">${me.hand.map((k,r)=>dis?`<button class="res r${r} ${k?'pick':'zero'}" data-k="mv:discard:${r}" ${k?'':'disabled'} aria-label="${RN[r]}を捨てる（${k}枚）">${RN[r]}<b>${k}</b></button>`:`<div class="res r${r} ${k?'':'zero'}">${RN[r]}<b>${k}</b></div>`).join('')}</div>`;
+  if(me.devs){
+    const use=[can('knight'),group('yop').length,group('mono').length,can('roadbuild'),0];
+    h+=`<div class="row" style="margin-top:8px"><span class="mut">発展カード</span>${me.dev.map((k,i)=>!k?'':i===4?`<span>勝利点×${k}</span>`:btn('card:'+i,`${DEV[i]}${k>1?'×'+k:''}`,card===i?'on':'',!use[i])).join('')}</div>`;
+    if(card===0)h+=`<div class="row" style="margin-top:8px">${btn('mv:knight','騎士を使う','go')}</div>`;
+    if(card===3)h+=`<div class="row" style="margin-top:8px">${btn('mv:roadbuild','道を2本、無料で置く','go')}</div>`;
+    if(card===2)h+=`<div class="row" style="margin-top:8px"><span class="mut">全員から集める資源</span>${RN.map((n,r)=>`<button class="chip r${r}" data-k="mv:mono:${r}" style="min-width:44px;height:38px;border:0">${n}</button>`).join('')}</div>`;
+    if(card===1)h+=`<div class="row" style="margin-top:8px"><span class="mut">銀行からもらう2枚${yop.length?`（1枚目：${RN[yop[0]]}）`:''}</span>${RN.map((n,r)=>`<button class="chip r${r}" data-k="yop:${r}" ${S.bank[r]?'':'disabled'} style="min-width:44px;height:38px;border:0">${n}</button>`).join('')}</div>`;
+  }
+  return h;
+}
+
+/* ---------- プレイヤー ---------- */
+function players(){
+  const n=S.players.length;
+  return S.players.map((p,i)=>`<div class="pl ${i===S.me?'me':''} ${i===S.turn&&S.phase!=='over'?'turn':''}"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}${i===S.me?'<span class="you">（あなた）</span>':''}</span><span class="vp">${p.vp}点</span><span class="st"><span>手札${p.cards}</span><span>発展${p.devs}</span><span class="${p.hasArmy?'has':''}">騎士${p.knights}</span><span class="${p.hasRoad?'has':''}">道${p.road}</span>${p.hand&&i!==S.me?`<span>${chips(p.hand)}</span>`:''}${S.host&&!p.ai&&i!==S.me&&S.phase!=='over'?btn('rep:'+i,'AIに交代','link'):''}</span></div>`).join('');
+}
+
+/* ---------- 交渉 ---------- */
+const WHY={leader:'8点以上の人とは交換しません',pass:'この条件では受けません',human:'断りました'};
+function offerCard(o){
+  const me=S.me,toMe=o.replies[me]==='wait'&&o.status==='open',mine=o.frm===me;
+  const who=o.to.length===S.players.length-1&&o.to.length>1?'全員':o.to.map(P).join('・');
+  let h=`<div class="offer ${toMe||(mine&&Object.values(o.replies).includes('yes')&&o.status==='open')?'need':''} ${o.status!=='open'?'done':''}"><b>${P(o.frm)}から${who}へ${o.parent?'の逆提案':''}</b>`;
+  h+=toMe?`<div class="deal"><span>あなたがもらう</span><span>${chips(o.give)}</span><span>あなたが出す</span><span>${chips(o.get)}</span></div>`
+    :`<div class="deal"><span>${P(o.frm)}が出す</span><span>${chips(o.give)}</span><span>${P(o.frm)}がもらう</span><span>${chips(o.get)}</span></div>`;
+  if(o.status!=='open'){
+    const by=o.partner!=null?P(o.partner===me&&!mine?me:o.partner):'';
+    h+=`<div class="mut">${{accepted:`成立しました（${P(o.frm)}と${by}）`,rejected:'成立しませんでした',countered:`${by}が逆提案しました`,withdrawn:'取り下げられました'}[o.status]}</div>`;
+    if(o.status==='rejected')h+=o.to.filter(q=>o.replies[q]==='no'&&WHY[o.notes[q]]).map(q=>`<div class="mut">${P(q)}：${WHY[o.notes[q]]}</div>`).join('');
+    return h+'</div>';
+  }
+  if(toMe){
+    const ok=hand().every((k,r)=>k>=o.get[r]);
+    return h+`<div class="row">${btn(`yes:${o.id}`,'受ける','go',!ok)}${btn(`ctr:${o.id}`,'逆提案する')}${btn(`no:${o.id}`,'断る')}</div>${ok?'':'<div class="mut">手札が足りないので、受けられません</div>'}</div>`;
+  }
+  for(const q of o.to){
+    const r=o.replies[q];
+    h+=`<div class="ans"><span>${P(q)}：${{wait:'考え中…',yes:'<b style="color:var(--ok)">受けます</b>',no:WHY[o.notes[q]]||'断りました',counter:'逆提案しました'}[r]}</span>${mine&&r==='yes'&&o.frm===S.turn?btn(`deal:${o.id}:${q}`,'成立させる','go'):''}</div>`;
+  }
+  if(mine)h+=`<div class="row" style="margin-top:6px">${btn(`wd:${o.id}`,'取り下げる')}</div>`;
+  return h+'</div>';
+}
+function composer(){
+  const me=S.me,my=S.turn===me,src=draft.parent&&S.offers.find(o=>o.id===draft.parent),H=hand();
+  const cell=(row,r)=>{const k=draft[row][r],other=row==='give'?'get':'give',max=row==='give'?H[r]:19,off=k>=max||draft[other][r]>0;
+    return`<div class="cell ${off&&!k?'faint':''}"><button class="r${r}" data-k="add:${row}:${r}" ${off?'disabled':''} aria-label="${row==='give'?'出す':'もらう'} ${RN[r]}を1枚増やす">${RN[r]} ${k||''}</button><button class="minus" data-k="sub:${row}:${r}" ${k?'':'disabled'} aria-label="${RN[r]}を1枚減らす">−</button></div>`};
+  const grid=`<div class="pickgrid"><b>出す</b>${RN.map((_,r)=>cell('give',r)).join('')}<b>もらう</b>${RN.map((_,r)=>cell('get',r)).join('')}</div>`;
+  let target;
+  if(src)target=`<b>${P(src.frm)}への逆提案</b> ${btn('clear','やめる','link')}`;
+  else if(!my)target=`<b>${P(S.turn)}に提案する</b>`;
+  else{
+    const all=S.players.map((_,i)=>i).filter(i=>i!==me),to=draft.to||all;
+    target=`<span class="mut">相手</span> ${all.map(i=>btn('to:'+i,P(i),to.includes(i)?'on':'')).join('')}`;
+  }
+  const ready=draft.give.some(Boolean)&&draft.get.some(Boolean)&&(!draft.to||draft.to.length);
+  return`<div class="row">${target}</div>${grid}<div class="row">${btn('send',src?'逆提案する':'提案する','go',!ready)}${btn('clear','選び直す','',!draft.give.some(Boolean)&&!draft.get.some(Boolean))}</div>`;
+}
+function bank(){
+  const g=group('bank');
+  if(!g.length)return'<p class="mut">いま銀行・港と交換できるカードはありません。</p>';
+  const by={};for(const[a,n,b]of g)(by[a+':'+n]??=[]).push(b);
+  return Object.entries(by).map(([k,to])=>{const[a,n]=k.split(':').map(Number);return`<div class="ans"><span><span class="chip r${a}">${RN[a]}×${n}</span> を出してもらう</span><span class="row" style="gap:4px;flex-wrap:nowrap">${to.map(b=>`<button class="chip r${b}" data-k="mv:bank:${a}:${n}:${b}" style="min-width:36px;height:36px;border:0;padding:0">${RN[b]}</button>`).join('')}</span></div>`}).join('');
+}
+function nego(){
+  const seated=S.me!=null,my=S.turn===S.me,open=S.offers.filter(o=>o.status==='open'),done=S.offers.filter(o=>o.status!=='open').reverse();
+  open.sort((a,b)=>(b.replies[S.me]==='wait')-(a.replies[S.me]==='wait')||a.id-b.id);
+  let h='';
+  if(seated&&my)h+=`<div class="tabs">${btn('tab:nego','交渉',tab==='nego'?'on':'')}${btn('tab:bank','銀行・港',tab==='bank'?'on':'')}</div>`;
+  else h+='<h2>交渉</h2>';
+  if(seated&&my&&tab==='bank')return h+bank()+open.map(offerCard).join('');
+  if(seated&&!my&&S.players[S.turn].ai&&S.phase!=='setup'&&S.phase!=='over')
+    h+=`<div class="row" style="margin:6px 0">${S.hold===S.me?btn('hold:0','待つのをやめる','on')+'<span class="mut">AIを最大90秒止めています</span>':S.hold!=null?`<span class="mut">${P(S.hold)}が交渉を考えています</span>`:btn('hold:1','待った（交渉を考える）')}</div>`;
+  h+=open.map(offerCard).join('');
+  if(seated&&S.canTrade)h+=`<div style="margin-top:10px">${composer()}</div>`;
+  else if(!open.length&&S.phase!=='over')h+='<p class="mut" style="margin-top:4px">サイコロを振ったあとに、手番の人と交換できます。</p>';
+  if(done.length)h+=`<details style="margin-top:10px" ${detailsOpen?'open':''} id="done"><summary class="mut">このターンの交渉（${done.length}件）</summary>${done.map(offerCard).join('')}</details>`;
+  return h;
+}
+let detailsOpen=false;
+
+/* ---------- 記録 ---------- */
+function line(e){
+  const a=P(e.actor),c=o=>chips(bagArr(o));
+  switch(e.type){
+    case'settle':return`${a}が開拓地を置きました`;
+    case'road':return`${a}が道を置きました`;
+    case'city':return`${a}が都市にしました`;
+    case'roll':return`<b>${a}のサイコロ：${e.n}</b>`;
+    case'robber':return`${a}が${e.via==='knight'?'騎士で':''}盗賊を動かしました${e.victim>=0?`。${P(e.victim)}から${e.res?RN[RK[e.res]]:'1枚'}を奪いました`:''}`;
+    case'buy_dev':return`${a}が発展カードを買いました${e.card?`（${DEV[DEVKEY[e.card]]}）`:''}`;
+    case'yop':return`${a}が収穫：${c(e.gain)}`;
+    case'mono':return`${a}が独占：${RN[RK[e.res]]}`;
+    case'roadbuild':return`${a}が街道建設を使いました`;
+    case'bank':return`${a}が銀行・港と交換：${c(e.give)} → ${c(e.get)}`;
+    case'discard':return`${a}が捨てました：${c(e.res)}`;
+    case'vpcard':return`${a}が勝利点カードを公開しました`;
+    case'trade':if(e.result!=='accepted')return'';
+      return`<b>${a}と${P(e.with)}の交渉が成立</b>：${c(e.give)} ⇄ ${c(e.get)}`;
+    case'end_game':return`<b>${a}の勝ち</b>`;
+    default:return'';
+  }
+}
+const log=()=>S.events.map(line).filter(Boolean).reverse().map(t=>`<div>${t}</div>`).join('');
+
+/* ---------- 参加画面 ---------- */
+function lobby(){
+  const list=S.seats||[],waiting=list.length>0,free=list.some(s=>!s.ready);
+  let h='<div class="lobby"><div><h1>カタンの卓</h1><p class="sub">交渉しながらNegiBot2と、または部のみんなと対局します。</p></div>';
+  const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
+  if(waiting){
+    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
+    if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">ほかの人は、同じWi-Fiにつないだ端末でこのアドレスを開いてください。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
+    else if(S.host)h+='<p style="margin-top:10px">ほかの端末から参加するには、PowerShellで Ctrl+C を押し、<b>--lan</b> を付けて起動し直してください。</p>';
+    h+='</div>';
+    if(S.me==null&&free)h+=`<div class="panel">${nameField}${btn('join','参加する','go')}</div>`;
+    if(S.host)h+=`<div>${btn('reset','席を作り直す')}</div>`;
+    if(!resetting)return h+'</div>';
+  }
+  if(!S.host)return h+'<div class="panel"><p>対局の準備ができるのを待っています。</p></div></div>';
+  const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
+  const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div>${btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  return h+'</div>';
+}
+let resetting=false;
+
+/* ---------- 描画 ---------- */
+function render(){
+  if(!S)return;
+  const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
+  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),top=$('.log')?.scrollTop||0;
+  if(S.phase==='lobby'||resetting){root.innerHTML=lobby()}
+  else root.innerHTML=`<main class="app"><div class="left"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div><div class="panel" id="act">${actions()}</div></div><div class="right"><div class="panel players" id="players">${players()}</div><div class="panel" id="nego">${nego()}</div><div class="panel" id="logbox"><h2>記録</h2><div class="log" tabindex="0">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div></div></main>`;
+  if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
+  else if(key)[...document.querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
+  if($('.log'))$('.log').scrollTop=top;
+  const need=S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
+  document.title=(need?'● ':'')+'カタンの卓';
+}
+document.addEventListener('toggle',e=>{if(e.target.id==='done')detailsOpen=e.target.open},true);
+document.addEventListener('input',e=>{if(e.target.id==='name'){form.name=e.target.value;try{localStorage.setItem('catan-name',form.name)}catch{}}});
+document.addEventListener('keydown',e=>{const s=e.target.closest?.('[data-spot]');if(s&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickSpot(s.dataset.spot)}});
+function pickSpot(k){
+  if(sel===k&&!k.startsWith('robber:'))return move(k);
+  sel=k;
+  render();
+}
+document.addEventListener('click',async ev=>{
+  const spot=ev.target.closest('[data-spot]');if(spot)return pickSpot(spot.dataset.spot);
+  const b=ev.target.closest('[data-k]');if(!b||b.disabled)return;
+  const[k,...a]=b.dataset.k.split(':'),n=a.map(Number);
+  switch(k){
+    case'mv':return move(a.join(':'));
+    case'mode':mode=mode===a[0]?null:a[0];sel=null;break;
+    case'card':card=card===n[0]?null:n[0];yop=[];break;
+    case'yop':yop.push(n[0]);if(yop.length===2){const key='yop:'+[...yop].sort().join(':');if(can(key))return move(key);toast('銀行にその組み合わせがありません');yop=[]}break;
+    case'tab':tab=a[0];break;
+    case'add':draft[a[0]][n[1]]++;break;
+    case'sub':draft[a[0]][n[1]]--;break;
+    case'clear':draft=newDraft();break;
+    case'to':{const all=S.players.map((_,i)=>i).filter(i=>i!==S.me),to=draft.to||all;draft.to=to.includes(n[0])?to.filter(i=>i!==n[0]):[...to,n[0]];break}
+    case'send':{
+      const src=draft.parent&&S.offers.find(o=>o.id===draft.parent),my=S.turn===S.me;
+      const to=src?[src.frm]:my?(draft.to||S.players.map((_,i)=>i).filter(i=>i!==S.me)):[S.turn];
+      const keep=draft;draft=newDraft();
+      if(!await act('offer',{to,give:keep.give,get:keep.get,parent:keep.parent})){draft=keep;render()}
+      return}
+    case'yes':return act('reply',{id:n[0],yes:true});
+    case'no':return act('reply',{id:n[0],yes:false});
+    case'ctr':{const o=S.offers.find(o=>o.id===n[0]);draft={give:o.get.map((x,r)=>Math.min(x,hand()[r])),get:[...o.give],to:null,parent:o.id};tab='nego';break}
+    case'deal':return act('confirm',{id:n[0],partner:n[1]});
+    case'wd':return act('withdraw',{id:n[0]});
+    case'hold':return act('hold',{on:!!n[0]});
+    case'rep':if(b.dataset.sure)return post('/api/replace',{seat:n[0]});b.dataset.sure=1;b.textContent='もう一度押すと交代';return;
+    case'again':case'reset':
+      if(k==='again'&&S.phase!=='over'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと、この対局をやめます';return}
+      resetting=true;break;
+    case'f':form[a[0]]=a[0]==='pace'?a[1]:n[1];if(form.people>form.size)form.people=form.size;break;
+    case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
+      const d=await post('/api/new',{seats,name:form.name,pace:form.pace});if(d){resetting=false;saveToken(d.token)}return}
+    case'join':{const d=await post('/api/join',{name:form.name});if(d)saveToken(d.token);return}
+  }
+  render();
+});
+loop();
+</script>
+</body>
+</html>
