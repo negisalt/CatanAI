@@ -10,18 +10,58 @@
 席は 0..n-1 の番号（手番の順）で表す。資源は 木0 土1 羊2 麦3 鉄4 の順の5つの数。
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from catanatron import Action, ActionType, Color, Game, Player
 from catanatron.models.enums import RESOURCES, ROAD, ActionPrompt
-from catanatron.models.map import build_map
+from catanatron.models.map import BASE_MAP_TEMPLATE, CatanMap, build_map, initialize_tiles
 
-from catan_log import GameLog, bag
+from catan_log import GameLog, Geometry, bag
 from negibot2 import HandTracker, longest_road
 from negotiator import NegiTrader, covers
 
 MAX_CARDS = 19
+FRAME = Geometry(build_map("BASE"))  # タイル・頂点・辺・港の位置と番号（どの盤でも同じ）
+
+
+def custom_map(tiles, ports):
+    """自分で作った配置から盤を作る
+
+    tiles: 番号順の [資源, 数字] が19個（砂漠は ["desert", None]）
+    ports: {辺の番号: 資源か "any"}。港の場所は決まっていて、種類だけを選べる
+    """
+    names = {r.lower(): r for r in RESOURCES}
+    base = BASE_MAP_TEMPLATE
+    try:
+        kinds = [None if r == "desert" else names[r] for r, _ in tiles]
+        numbers = [n for _, n in tiles]
+        port_kinds = {int(e): None if r == "any" else names[r] for e, r in ports.items()}
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ValueError("盤の配置が正しくありません") from None
+    if Counter(kinds) != Counter(base.tile_resources):
+        raise ValueError("盤の資源の枚数が合いません")
+    if any(n is not None and type(n) is not int for n in numbers) or any(
+        (r is None) != (n is None) for r, n in zip(kinds, numbers)
+    ):
+        raise ValueError("数字は、砂漠以外のタイルに1つずつ置いてください")
+    if Counter(n for n in numbers if n is not None) != Counter(base.numbers):
+        raise ValueError("盤の数字の枚数が合いません")
+    if set(port_kinds) != set(FRAME.ports) or Counter(port_kinds.values()) != Counter(base.port_resources):
+        raise ValueError("港の数が合いません")
+
+    # Catanatronは、渡したリストの後ろから順に置いていく
+    spots = [FRAME.tile_id[c] - 1 for c in base.topology if c in FRAME.tile_id]
+    return CatanMap.from_tiles(
+        initialize_tiles(
+            base,
+            [numbers[i] for i in spots if numbers[i] is not None][::-1],
+            [port_kinds[e] for e in FRAME.ports][::-1],
+            [kinds[i] for i in spots][::-1],
+            "random",
+        )
+    )
 
 
 class Human(Player):
@@ -119,15 +159,15 @@ class Table:
     MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
     MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
 
-    def __init__(self, seats, title="交渉ありの対戦", keep_log=True, seed=None, game_players=None):
-        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる"""
+    def __init__(self, seats, title="交渉ありの対戦", keep_log=True, seed=None, game_players=None, catan_map=None):
+        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
             (self.AI if s["ai"] else Human)(c) for c, s in by_color.items()
         ]
         kwargs = {} if seed is None else {"seed": seed}
-        self.game = OfficialGame(players, catan_map=build_map("BASE"), **kwargs)
+        self.game = OfficialGame(players, catan_map=catan_map or build_map("BASE"), **kwargs)
         self.state = self.game.state
         self.n = len(seats)
         self.seats = [by_color[c] for c in self.state.colors]

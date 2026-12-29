@@ -31,7 +31,7 @@ from catanatron import ActionType
 from catanatron.models.enums import RESOURCES, ActionPrompt
 
 from catan_log import COLORS, LOG_DIR
-from catan_table import Table
+from catan_table import FRAME, Table, custom_map
 
 PORT = 5002
 PAGE = HERE / "catan_table.html"
@@ -86,6 +86,7 @@ class Room:
         self.version = 1
         self.seats = []  # 参加者を待っている間の席 {"name", "ai", "token"}
         self.table = None
+        self.map = None  # 自分で作った盤（None ならランダム）
         self.pace = "normal"
         self.hold = None  # (席, いつまで)
         self.urls = []
@@ -105,6 +106,10 @@ class Room:
         kinds = body.get("seats")
         if not isinstance(kinds, list) or not 3 <= len(kinds) <= 4:
             raise ValueError("3人か4人で遊べます")
+        board = body.get("board")
+        if board is not None and not isinstance(board, dict):
+            raise ValueError("盤の配置が正しくありません")
+        catan_map = custom_map(board.get("tiles"), board.get("ports")) if board is not None else None
         seats, bots = [], 0
         for kind in kinds:
             if kind == "ai":
@@ -118,7 +123,7 @@ class Room:
             token = secrets.token_urlsafe(16)
             mine.update(name=clean_name(body.get("name"), seats), token=token)
         self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
-        self.table, self.seats, self.hold = None, seats, None
+        self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
         self.start_if_ready()
         self.changed()
         return {"token": token}
@@ -138,7 +143,7 @@ class Room:
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
-            self.table = Table(self.seats)
+            self.table = Table(self.seats, catan_map=self.map)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
     # ---- 参加者の操作
@@ -186,7 +191,7 @@ class Room:
         me = self.seat_of(token)
         base = {"version": self.version, "host": host, "me": me, "pace": self.pace}
         if host:
-            base["urls"] = self.urls
+            base.update(urls=self.urls, frame=frame_view())
         if self.table is None:
             seats = [{"name": s["name"], "ai": s["ai"], "ready": bool(s["ai"] or s["token"])} for s in self.seats]
             return {**base, "phase": "lobby", "seats": seats}
@@ -250,6 +255,16 @@ def hide(event, me):
     if e["type"] == "adjust":
         e.pop("set", None)
     return e
+
+
+def frame_view():
+    """盤を作る画面に必要な、タイルと港の位置"""
+    return {
+        "tiles": [[row, col] for row, col, _, _ in FRAME.tiles],
+        "nodes": [[FRAME.v[n] for n in nodes] for _, _, _, nodes in FRAME.tiles],
+        "edges": FRAME.edges,
+        "ports": {str(e): None for e in FRAME.ports},
+    }
 
 
 def table_view(t, me, hold):

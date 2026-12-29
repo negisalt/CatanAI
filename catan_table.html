@@ -117,13 +117,23 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 .field{margin-bottom:14px}
 .url{font-size:18px;font-weight:700;user-select:all;overflow-wrap:anywhere}
 .spot{cursor:pointer}
+.spot:hover .ring{stroke-width:.1}
+.stock{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.stock button{padding:5px;display:grid;justify-items:center;gap:3px;min-width:54px}
+.stock button.on{background:#fff3cf;color:var(--ink);border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
+.stock small{font-size:12px;color:var(--mut)}
+.token{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;background:#fdf6e0;border:1px solid #cdb98a}
+.token.hot{color:#c3271b}
+.token.pt{font-size:14px}
+.rc.sand{background:var(--desert);color:#2b2a14}
+#edit>*+*{margin-top:10px}
 .spot:focus{outline:none}.spot:focus-visible .ring{stroke:#fff;stroke-width:.11}
 @media (prefers-reduced-motion:no-preference){.spot .ring{animation:p 1.3s ease-in-out infinite alternate}@keyframes p{from{opacity:.55}to{opacity:1}}}
 @media (max-width:900px){
   .app{display:flex;flex-direction:column;padding:8px;gap:8px}
   .left,.right{display:contents}
   .app>*,.left>*,.right>*{order:5}
-  #players{order:1}#boardbox{order:2}#act{order:3}#nego{order:4}
+  #players{order:1}#boardbox{order:2}#act,#edit{order:3}#nego{order:4}
   .players{grid-template-columns:1fr 1fr}
   .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
   .boardbox svg{max-height:none;min-height:0}
@@ -149,7 +159,7 @@ try{token=localStorage.getItem('catan-token')}catch{}
 const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
-let form={people:1,size:4,pace:'normal',name:''};
+let form={people:1,size:4,pace:'normal',board:'random',name:''};
 try{form.name=localStorage.getItem('catan-name')||''}catch{}
 
 /* ---------- 通信 ---------- */
@@ -248,11 +258,11 @@ const group=p=>S.moves.filter(m=>m.startsWith(p+':')).map(m=>m.split(':').slice(
 const hand=()=>S.me!=null?S.players[S.me].hand:zero();
 
 /* ---------- 盤 ---------- */
-function layout(){
+function layout(B){
   const cnt=[3,4,5,4,3],V={},T=[];
-  S.tiles.forEach(([row,col],i)=>{
+  B.tiles.forEach(([row,col],i)=>{
     const cx=(col-(cnt[row]-1)/2)*Math.sqrt(3),cy=row*1.5;T.push([cx,cy]);
-    S.nodes[i].forEach((v,k)=>{const a=(60*k-30)*Math.PI/180;V[v]=[cx+Math.cos(a),cy+Math.sin(a)]});
+    B.nodes[i].forEach((v,k)=>{const a=(60*k-30)*Math.PI/180;V[v]=[cx+Math.cos(a),cy+Math.sin(a)]});
   });
   return{T,V};
 }
@@ -261,26 +271,33 @@ function house(x,y,t,c){
   const s=t==='c'?[[-.27,.2],[-.27,-.08],[-.13,-.24],[0,-.08],[.27,-.08],[.27,.2]]:[[-.17,.17],[-.17,-.05],[0,-.22],[.17,-.05],[.17,.17]];
   return`<polygon points="${pts(s.map(p=>[p[0]+x,p[1]+y]))}" fill="${c}" stroke="#1b1b1b" stroke-width=".045" stroke-linejoin="round"/>`;
 }
-function board(){
-  const{T,V}=layout(),fill={wood:'--wood',brick:'--brick',sheep:'--sheep',wheat:'--wheat',ore:'--ore',desert:'--desert'};
-  const mid=e=>{const[a,b]=S.edges[e-1];return[(V[a][0]+V[b][0])/2,(V[a][1]+V[b][1])/2]};
+// タイル・数字・港。まだ置いていないところ（null）は空欄にする
+function terrain(B){
+  const{T,V}=layout(B),portAt={},fill={wood:'--wood',brick:'--brick',sheep:'--sheep',wheat:'--wheat',ore:'--ore',desert:'--desert'};
+  const mid=e=>{const[a,b]=B.edges[e-1];return[(V[a][0]+V[b][0])/2,(V[a][1]+V[b][1])/2]};
   let h='';
-  S.tiles.forEach(([,,r,n],i)=>{
+  B.tiles.forEach(([,,r,n],i)=>{
     const[x,y]=T[i];
-    h+=`<polygon points="${pts(S.nodes[i].map(v=>V[v]))}" fill="var(${fill[r]})" stroke="#efe4c4" stroke-width=".07"/>`;
-    h+=`<text x="${x}" y="${y-.42}" font-size=".3" text-anchor="middle" fill="${r==='sheep'||r==='wheat'||r==='desert'?'#2b2a14':'#fff'}" font-weight="700">${r==='desert'?'砂漠':RN[RK[r]]}</text>`;
+    h+=`<polygon points="${pts(B.nodes[i].map(v=>V[v]))}" fill="${r?`var(${fill[r]})`:'#2c5553'}" stroke="#efe4c4" stroke-width=".07"/>`;
+    if(r)h+=`<text x="${x}" y="${y-.42}" font-size=".3" text-anchor="middle" fill="${r==='sheep'||r==='wheat'||r==='desert'?'#2b2a14':'#fff'}" font-weight="700">${r==='desert'?'砂漠':RN[RK[r]]}</text>`;
     if(n){const hot=n===6||n===8;
       h+=`<circle cx="${x}" cy="${y+.12}" r=".36" fill="#fdf6e0"/><text x="${x}" y="${y+.2}" font-size=".38" font-weight="700" text-anchor="middle" fill="${hot?'#c3271b':'#222'}">${n}</text>`;
       for(let k=0;k<DOTS[n];k++)h+=`<circle cx="${x+(k-(DOTS[n]-1)/2)*.09}" cy="${y+.33}" r=".03" fill="${hot?'#c3271b':'#222'}"/>`}
   });
+  for(const e in B.ports){
+    const[a,b]=B.edges[e-1],m=mid(e),t=B.nodes.findIndex(q=>q.includes(a)&&q.includes(b)),c=T[t];
+    const d=[m[0]-c[0],m[1]-c[1]],x=m[0]+d[0]*.62,y=m[1]+d[1]*.62,r=B.ports[e];portAt[e]=[x,y];
+    for(const v of[a,b])h+=`<line x1="${V[v][0]}" y1="${V[v][1]}" x2="${x}" y2="${y}" stroke="#cdb98a" stroke-width=".06"/>`;
+    h+=`<circle cx="${x}" cy="${y}" r=".33" fill="${!r?'#2c5553':r==='any'?'#f3ead2':`var(${fill[r]})`}" stroke="#cdb98a" stroke-width=".04"/><text x="${x}" y="${y+.09}" font-size=".25" font-weight="700" text-anchor="middle" fill="${r==='any'||r==='sheep'||r==='wheat'?'#222':'#fff'}">${portName(r)}</text>`;
+  }
+  return{T,V,mid,portAt,h};
+}
+const portName=r=>!r?'':r==='any'?'3:1':RN[RK[r]]+'2';
+const BOX='viewBox="-5.35 -2.05 10.7 10.1"';
+function board(){
+  let{T,V,mid,h}=terrain(S);
   const since=hit?Date.now()-hit.at:Infinity;
   if(since<2000&&S.dice&&S.dice[0]+S.dice[1]===hit.n)S.tiles.forEach(([,,,n],i)=>{if(hit.n===7?S.robber===i+1:n===hit.n&&S.robber!==i+1)h+=`<polygon class="hit ${hit.n===7?'red':''}" style="animation-delay:-${since}ms" points="${pts(S.nodes[i].map(v=>V[v]))}"/>`});
-  for(const e in S.ports){
-    const[a,b]=S.edges[e-1],m=mid(e),t=S.nodes.findIndex(q=>q.includes(a)&&q.includes(b)),c=T[t];
-    const d=[m[0]-c[0],m[1]-c[1]],x=m[0]+d[0]*.62,y=m[1]+d[1]*.62,r=S.ports[e];
-    for(const v of[a,b])h+=`<line x1="${V[v][0]}" y1="${V[v][1]}" x2="${x}" y2="${y}" stroke="#cdb98a" stroke-width=".06"/>`;
-    h+=`<circle cx="${x}" cy="${y}" r=".33" fill="${r==='any'?'#f3ead2':`var(${fill[r]})`}" stroke="#cdb98a" stroke-width=".04"/><text x="${x}" y="${y+.09}" font-size=".25" font-weight="700" text-anchor="middle" fill="${r==='any'||r==='sheep'||r==='wheat'?'#222':'#fff'}">${r==='any'?'3:1':RN[RK[r]]+'2'}</text>`;
-  }
   const road=(e,c,extra='')=>{const[a,b]=S.edges[e-1].map(v=>V[v]),q=.17,l=(p,o)=>[p[0]+(o[0]-p[0])*q,p[1]+(o[1]-p[1])*q],[x,y]=l(a,b),[z,w]=l(b,a);
     return`<line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="#1b1b1b" stroke-width=".2" stroke-linecap="round" ${extra}/><line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="${c}" stroke-width=".13" stroke-linecap="round" ${extra}/>`};
   for(const[e,p]of S.roads)h+=road(e,S.players[p].color);
@@ -292,7 +309,7 @@ function board(){
   if(m==='settle'||m==='city')for(const[v]of group(m))h+=spot(`${m}:${v}`,...V[v],m==='city'?.34:.2,`${v}番の${m==='city'?'都市':'開拓地'}候補`);
   if(m==='road')for(const[e]of group('road'))h+=spot(`road:${e}`,...mid(e),.17,`${e}番の道候補`);
   if(m==='robber')for(const t of new Set(group('robber').map(a=>a[0])))h+=spot(`robber:${t}`,T[t-1][0],T[t-1][1]+.12,.44,`${t}番のタイルへ盗賊`);
-  return`<svg viewBox="-5.35 -2.05 10.7 10.1" role="img" aria-label="カタンの盤">${h}</svg>`;
+  return`<svg ${BOX} role="img" aria-label="カタンの盤">${h}</svg>`;
 }
 function spotMode(){
   if(!S.moves.length)return null;
@@ -451,6 +468,86 @@ function line(e){
 }
 const log=()=>S.events.map(line).filter(Boolean).reverse().map(t=>`<div>${t}</div>`).join('');
 
+/* ---------- 盤を作る画面 ---------- */
+// tiles は [資源, 数字] が19個、ports は {辺の番号: 種類}。layer は r=資源 n=数字 p=港
+// hold は手に持っている駒 {piece} か、入れ替えのために選んだ場所 {spot}
+const STOCK={r:{wood:4,brick:3,sheep:4,wheat:4,ore:3,desert:1},n:{2:1,3:2,4:2,5:2,6:2,8:2,9:2,10:2,11:2,12:1},p:{wood:1,brick:1,sheep:1,wheat:1,ore:1,any:4}};
+const LAYER={r:'資源',n:'数字',p:'港'};
+const RING=[0,1,2,6,11,15,18,17,16,12,7,3],INNER=[4,5,10,14,13,8],SPIRAL=[5,2,6,3,8,10,9,12,11,4,8,10,9,4,5,6,3,11];
+let editing=false,E=null;
+const frame=()=>S.frame;
+const used=l=>l==='p'?Object.values(E.ports):E.tiles.map(t=>t[l==='r'?0:1]);
+const left=(l,k)=>STOCK[l][k]-used(l).filter(v=>String(v)===String(k)).length;
+const missing=l=>Object.keys(STOCK[l]).reduce((a,k)=>a+left(l,k),0);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pile=l=>shuffle(Object.entries(STOCK[l]).flatMap(([k,c])=>Array(c).fill(k)));
+const emptyBoard=()=>({tiles:Array.from({length:19},()=>[null,null]),ports:Object.fromEntries(Object.keys(frame().ports).map(e=>[e,null])),layer:'r',hold:null});
+function randomize(l){
+  if(l==='r'){
+    const p=pile('r');E.tiles.forEach((t,i)=>{t[0]=p[i]});
+    const d=E.tiles.find(t=>t[0]==='desert'),free=E.tiles.find(t=>t!==d&&t[1]==null);
+    if(d[1]!=null&&free)free[1]=d[1]; // 砂漠になったタイルの数字は、空いたタイルへ移す
+    d[1]=null;
+  }else if(l==='p'){const p=pile('p');Object.keys(E.ports).forEach((e,i)=>{E.ports[e]=p[i]})}
+  else{ // 公式ルールの並べ方：角のどれかから渦巻き状に、砂漠を飛ばして置く
+    const c=Math.floor(Math.random()*6),s=Math.random()<.5?1:-1,at=(a,i)=>a[((i%a.length)+a.length)%a.length];
+    const order=[...RING.map((_,i)=>at(RING,2*c+s*i)),...INNER.map((_,i)=>at(INNER,c+s*i)),9];
+    let k=0;for(const i of order)E.tiles[i][1]=E.tiles[i][0]==='desert'?null:SPIRAL[k++];
+  }
+}
+function openEditor(){
+  editing=true;
+  if(E){E.hold=null;return}
+  try{ // 前に作った配置があれば続きから
+    const d=JSON.parse(localStorage.getItem('catan-board')),b=emptyBoard();
+    b.tiles=b.tiles.map((_,i)=>[d.tiles[i][0]??null,d.tiles[i][1]??null]);
+    for(const e in b.ports)b.ports[e]=d.ports[e]??null;
+    E=b;
+    if('rnp'.split('').some(l=>used(l).some(v=>v!=null&&!(v in STOCK[l]))||Object.keys(STOCK[l]).some(k=>left(l,k)<0))||E.tiles.some(t=>t[0]==='desert'&&t[1]!=null))throw 0;
+  }catch{E=emptyBoard();['r','n','p'].forEach(randomize)}
+}
+const saveBoard=()=>{try{localStorage.setItem('catan-board',JSON.stringify({tiles:E.tiles,ports:E.ports}))}catch{}};
+function tapSpot(i){
+  const l=E.layer,c=l==='r'?0:1,get=j=>l==='p'?E.ports[j]:E.tiles[j][c],set=(j,v)=>{l==='p'?E.ports[j]=v:E.tiles[j][c]=v};
+  if(l==='n'&&E.tiles[i][0]==='desert')return toast('砂漠には数字を置けません');
+  if(!E.hold){if(get(i)!=null)E.hold={spot:i};else toast('先に、置くものを選んでください');return}
+  if(E.hold.spot!=null){
+    const j=E.hold.spot;E.hold=null;
+    if(i===j)return;
+    if(l==='r'&&(get(i)==='desert'||get(j)==='desert'))[E.tiles[i],E.tiles[j]]=[E.tiles[j],E.tiles[i]]; // 砂漠と入れ替えるときは数字も一緒に動かす
+    else{const v=get(i);set(i,get(j));set(j,v)}
+    return;
+  }
+  const k=E.hold.piece;
+  if(String(get(i))===k)return;
+  set(i,l==='n'?+k:k);
+  if(k==='desert')E.tiles[i][1]=null;
+  if(!left(l,k))E.hold=null;
+}
+function editor(){
+  const l=E.layer,F=frame(),B={tiles:F.tiles.map(([row,col],i)=>[row,col,...E.tiles[i]]),nodes:F.nodes,edges:F.edges,ports:E.ports};
+  let{T,V,portAt,h}=terrain(B);
+  const name={r:v=>v==='desert'?'砂漠':v?RN[RK[v]]:'空き',n:v=>v??'空き',p:v=>portName(v)||'空き'}[l];
+  const spot=(i,v,shape)=>`<g class="spot" data-k="ed:${i}" role="button" tabindex="0" aria-label="${LAYER[l]}の場所 ${name(v)}">${shape(`class="ring" fill="${E.hold?.spot===i?'#ffd84d66':'transparent'}" stroke="#ffd84d" stroke-width="${E.hold?.spot===i?.13:.05}"`)}</g>`;
+  if(l==='p')for(const e in portAt)h+=spot(+e,E.ports[e],a=>`<circle cx="${portAt[e][0]}" cy="${portAt[e][1]}" r=".4" ${a}/>`);
+  else E.tiles.forEach((t,i)=>{if(l==='n'&&t[0]==='desert')return;
+    h+=spot(i,t[l==='r'?0:1],a=>l==='r'?`<polygon points="${pts(B.nodes[i].map(v=>[T[i][0]+(V[v][0]-T[i][0])*.93,T[i][1]+(V[v][1]-T[i][1])*.93]))}" ${a}/>`:`<circle cx="${T[i][0]}" cy="${T[i][1]+.12}" r=".44" ${a}/>`)});
+  const face=k=>l==='r'?`<span class="rc ${k==='desert'?'sand':'r'+RK[k]}"><i>${name(k)}</i><u aria-hidden="true">${k==='desert'?'🏜️':RI[RK[k]]}</u></span>`
+    :l==='n'?`<span class="token ${k==6||k==8?'hot':''}">${k}</span>`:`<span class="token pt ${k==='any'?'':'r'+RK[k]}">${portName(k)}</span>`;
+  const gaps=['r','n','p'].filter(missing).map(k=>`${LAYER[k]}${missing(k)}`),noDesert=l==='n'&&left('r','desert')>0;
+  const red=E.tiles.flatMap((t,i)=>t[1]===6||t[1]===8?[i]:[]),touching=red.some(i=>red.some(j=>j>i&&F.nodes[i].filter(v=>F.nodes[j].includes(v)).length>1));
+  const hint=E.hold?.piece!=null?`${name(E.hold.piece)}を置く場所を、盤の上で押してください`:E.hold?'入れ替える相手の場所を押してください':missing(l)?'下から選んで、盤の上の置く場所を押してください':'盤の上で2か所を順に押すと入れ替わります。全部外して、1つずつ置くこともできます';
+  return`<main class="app"><div class="left"><div class="boardbox" id="boardbox"><svg ${BOX} role="group" aria-label="作っている盤">${h}</svg></div></div><div class="right"><div class="panel" id="edit"><h2>盤の配置を作る</h2>
+<div class="row">${btn('rand:all','ランダムに配置','go')}${btn('rand:'+l,LAYER[l]+'だけランダム','',noDesert)}${btn('wipe','全部外す')}</div>
+<div class="row">${Object.entries(LAYER).map(([k,n])=>btn('layer:'+k,n+(missing(k)?`（あと${missing(k)}）`:''),k===l?'on':'')).join('')}</div>
+<p class="mut" aria-live="polite">${hint}</p>
+${missing(l)?`<div class="stock small">${Object.keys(STOCK[l]).map(k=>btn('piece:'+k,`${face(k)}<small>残り${left(l,k)}</small>`,E.hold?.piece===k?'on':'',!left(l,k))).join('')}</div>`:''}
+${E.hold?.spot!=null?`<div class="row">${btn('take','選んだ場所から外す')}</div>`:''}
+<div class="row">${btn('start',form.people>1?'この配置で参加者を集める':'この配置で始める','go',gaps.length>0)}${btn('back','戻る')}</div>
+${touching?'<p style="color:var(--go);font-weight:700">6と8のタイルが隣り合っています（このままでも始められます）</p>':''}
+${gaps.length?`<p class="mut">まだ置いていないもの：${gaps.join('、')}</p>`:''}</div></div></main>`;
+}
+
 /* ---------- 参加画面 ---------- */
 function lobby(){
   const list=S.seats||[],waiting=list.length>0,free=list.some(s=>!s.ready);
@@ -468,7 +565,7 @@ function lobby(){
   if(!S.host)return h+'<div class="panel"><p>対局の準備ができるのを待っています。</p></div></div>';
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div>${btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -478,7 +575,7 @@ function render(){
   if(!S)return;
   const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
   const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),top=$('.log')?.scrollTop||0;
-  if(S.phase==='lobby'||resetting){root.innerHTML=lobby()}
+  if(S.phase==='lobby'||resetting){root.innerHTML=editing&&S.frame?editor():lobby()}
   else root.innerHTML=`<main class="app"><div class="left"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div><div class="panel" id="act">${actions()}</div></div><div class="right"><div class="panel players" id="players">${players()}</div><div class="panel" id="nego">${nego()}</div><div class="panel" id="logbox"><h2>記録</h2><div class="log" tabindex="0">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div></div></main>`;
   if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
   else if(key)[...document.querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
@@ -488,7 +585,8 @@ function render(){
 }
 document.addEventListener('toggle',e=>{if(e.target.id==='done')detailsOpen=e.target.open},true);
 document.addEventListener('input',e=>{if(e.target.id==='name'){form.name=e.target.value;try{localStorage.setItem('catan-name',form.name)}catch{}}});
-document.addEventListener('keydown',e=>{const s=e.target.closest?.('[data-spot]');if(s&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickSpot(s.dataset.spot)}});
+document.addEventListener('keydown',e=>{const s=e.target.closest?.('[data-spot]');if(s&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickSpot(s.dataset.spot)}
+  const g=e.target.closest?.('g[data-k]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 function pickSpot(k){
   if(sel===k&&!k.startsWith('robber:'))return move(k);
   sel=k;
@@ -524,9 +622,17 @@ document.addEventListener('click',async ev=>{
     case'again':case'reset':
       if(k==='again'&&S.phase!=='over'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと、この対局をやめます';return}
       resetting=true;break;
-    case'f':form[a[0]]=a[0]==='pace'?a[1]:n[1];if(form.people>form.size)form.people=form.size;break;
+    case'f':form[a[0]]=a[0]==='pace'||a[0]==='board'?a[1]:n[1];if(form.people>form.size)form.people=form.size;break;
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
-      const d=await post('/api/new',{seats,name:form.name,pace:form.pace});if(d){resetting=false;saveToken(d.token)}return}
+      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+    case'edit':openEditor();break;
+    case'back':editing=false;break;
+    case'layer':E.layer=a[0];E.hold=null;break;
+    case'piece':E.hold=E.hold?.piece===a[0]?null:{piece:a[0]};break;
+    case'ed':tapSpot(n[0]);saveBoard();break;
+    case'take':{const i=E.hold.spot;E.layer==='p'?E.ports[i]=null:E.tiles[i][E.layer==='r'?0:1]=null;E.hold=null;saveBoard();break}
+    case'rand':(a[0]==='all'?['r','n','p']:[a[0]]).forEach(randomize);E.hold=null;saveBoard();break;
+    case'wipe':E={...emptyBoard(),layer:E.layer};saveBoard();break;
     case'join':{const d=await post('/api/join',{name:form.name});if(d)saveToken(d.token);return}
   }
   render();
