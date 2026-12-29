@@ -9,6 +9,9 @@
 
 対局の記録は logs フォルダに「カタン対局記録」と同じ形式のJSONで自動保存される。
 止めると、途中の対局の続きはできない（記録は残る）。
+
+タイルの画像のテーマ: Resources フォルダの中に、テーマごとのフォルダを作って画像を入れる。
+    Resources/（テーマの名前）/wood.png brick.png sheep.png wheat.png ore.png desert.png
 """
 
 import ipaddress
@@ -22,7 +25,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -35,6 +38,9 @@ from catan_table import FRAME, Table, custom_map
 
 PORT = 5002
 PAGE = HERE / "catan_table.html"
+THEMES = HERE / "Resources"
+TILE_NAMES = ("wood", "brick", "sheep", "wheat", "ore", "desert")
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 R = {r: i for i, r in enumerate(RESOURCES)}
 DEVS = ("KNIGHT", "YEAR_OF_PLENTY", "MONOPOLY", "ROAD_BUILDING", "VICTORY_POINT")
 PACE = {"fast": 0.35, "normal": 1.0, "slow": 2.0}
@@ -75,6 +81,34 @@ def moves(table):
             }[kind]
         out[key] = a
     return out
+
+
+# ============================================================ タイルのテーマ
+def find_themes():
+    """Resources の中の、タイルの画像が入ったフォルダを探す。{名前: {資源: 画像のファイル}}"""
+    found = {}
+    try:
+        for folder in sorted(p for p in THEMES.iterdir() if p.is_dir()):
+            files = {
+                p.stem.lower(): p for p in sorted(folder.iterdir())
+                if p.stem.lower() in TILE_NAMES and p.suffix.lower() in IMAGE_TYPES
+            }  # fmt: skip
+            if files:
+                found[folder.name] = files
+    except OSError:
+        pass
+    return found
+
+
+def theme_view(name, files):
+    """画像を描き直したら読み直すように、アドレスに更新日時を付ける"""
+    urls = {}
+    for r, path in files.items():
+        try:
+            urls[r] = f"/theme/{quote(name, safe='')}/{r}?v={path.stat().st_mtime_ns}"
+        except OSError:
+            pass
+    return {"id": name, "files": urls}
 
 
 # ============================================================ 部屋（参加者と卓）
@@ -190,6 +224,7 @@ class Room:
     def view(self, token, host):
         me = self.seat_of(token)
         base = {"version": self.version, "host": host, "me": me, "pace": self.pace}
+        base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
             base.update(urls=self.urls, frame=frame_view())
         if self.table is None:
@@ -364,6 +399,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_image(self, path):
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", IMAGE_TYPES[path.suffix.lower()])
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
     def safely(self, fn):
         try:
             if not self.known_host():
@@ -403,6 +448,13 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
             return self.send(PAGE.read_bytes(), kind="text/html")
+        if url.path.startswith("/theme/"):
+            # find_themes() で見つけた画像だけを返す（ほかのファイルは読めない）
+            name, _, r = url.path.removeprefix("/theme/").partition("/")
+            path = find_themes().get(unquote(name), {}).get(r)
+            if path is None:
+                return self.send({"error": "not found"}, 404)
+            return self.send_image(path)
         if url.path == "/api/state":
             since, until = int(query.get("since", 0)), time.monotonic() + 20
             with ROOM.lock:
