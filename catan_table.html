@@ -152,10 +152,10 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   .boardbox .gear{bottom:auto;top:10px;right:10px}
 }
 /* ---------- 対局の画面：盤を画面いっぱいに出し、ほかは引っ込められるタブにする ---------- */
-.game{height:100vh;height:100dvh;display:grid;grid-template:"stage side rail" minmax(0,1fr) "act act act" auto/minmax(0,1fr) auto auto;overflow:hidden}
+.game{height:100vh;height:100dvh;background:var(--felt2);display:grid;grid-template:"stage rail side" minmax(0,1fr) "act act act" auto/minmax(0,1fr) auto auto;overflow:hidden}
 .game .boardbox{grid-area:stage;border-radius:0;min-width:0;min-height:0}
 .game .boardbox>svg{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);max-height:none;min-height:0}
-.rail{grid-area:rail;display:flex;flex-direction:column;gap:8px;padding:12px 0;background:var(--felt2);width:78px;align-items:stretch}
+.rail{grid-area:rail;position:relative;z-index:3;display:flex;flex-direction:column;gap:8px;padding:12px 0;background:var(--felt2);width:78px;align-items:stretch}
 .tabbtn{position:relative;border:0;border-radius:10px 0 0 10px;background:#dcd5bf;padding:9px 6px;font-size:13px;font-weight:700;line-height:1.3;text-align:center}
 .tabbtn.on{background:var(--card);color:var(--ink);box-shadow:inset 4px 0 0 var(--go)}
 .tabbtn .badge{position:absolute;left:-7px;top:-7px;min-width:22px;height:22px;border-radius:11px;background:var(--go);color:#fff;display:grid;place-items:center;font-size:13px}
@@ -197,20 +197,20 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   .pop{animation:pop .42s cubic-bezier(.3,1.7,.5,1) both}
   @keyframes pop{from{transform:translateY(16px) scale(.35);opacity:0}}
   .note.new,.notes .offer.new{animation:come .3s ease-out}
-  .drawer.new{animation:come .2s ease-out}
-  #act>.body.new{animation:rise .2s ease-out}
+  #feed{transition:right .26s cubic-bezier(.2,.75,.25,1)}
   @keyframes come{from{transform:translateX(40px);opacity:0}}
-  @keyframes rise{from{transform:translateY(30px);opacity:0}}
 }
 @media (min-width:1200px){ /* 通知が盤にかからないように、盤を少し左に寄せる */
   .game .boardbox:not(:has(+.drawer))>svg{width:calc(100% - 334px)}
 }
 @media (max-width:900px){ /* 横に余裕がないときは、盤を縮めずに上へ重ねる */
-  .drawer{grid-area:stage;justify-self:end;width:min(352px,100%);box-shadow:-4px 0 16px #0007}
+  .game.open .rail{right:352px;background:none;pointer-events:none}.game.open .rail>*{pointer-events:auto}
+  .drawer{grid-column:1/-1;grid-row:1;justify-self:end;width:min(352px,100%);box-shadow:-4px 0 16px #0007}
 }
 @media (max-width:700px){
   .game{grid-template:"rail" auto "stage" minmax(0,1fr) "act" auto/minmax(0,1fr)}
-  .rail{flex-direction:row;width:auto;padding:8px 8px 0;gap:6px;align-items:flex-end}
+  .rail,.game.open .rail{right:0;background:var(--felt2);pointer-events:auto}
+  .rail{z-index:4;flex-direction:row;width:auto;padding:8px 8px 0;gap:6px;align-items:flex-end}
   .tabbtn{border-radius:10px 10px 0 0;padding:6px 8px;min-height:42px;display:flex;align-items:center;gap:7px}
   .tabbtn.on{box-shadow:inset 0 4px 0 var(--go)}
   .tabbtn .badge{left:auto;right:-4px}
@@ -218,7 +218,7 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   .mini span{gap:3px;padding:1px 4px}
   .mini .dot{width:11px;height:11px}
   .rail .gear{margin:0 0 6px auto;width:38px;height:38px}
-  .drawer{width:100%;align-self:start;max-height:calc(100% - 33px);box-shadow:0 8px 16px #0007}
+  .drawer{grid-area:stage;width:100%;align-self:start;max-height:calc(100% - 33px);box-shadow:0 8px 16px #0007}
   .game .players{grid-template-columns:1fr 1fr}
   .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
   .pl .you{display:none}
@@ -503,7 +503,7 @@ function actions(){
   if(mine&&can('roll'))h+=btn('mv:roll','サイコロを振る','go');
   if(mine&&can('end'))h+=btn('mv:end','ターンを終える','go');
   h+='</div>';
-  if(open)h+=`<div class="body ${moved==='hand'?'new':''}" data-scroll="hand">${myCards()}</div>`;
+  if(open)h+=`<div class="body" data-scroll="hand">${myCards()}</div>`;
   return`<section id="act" class="${open?'':'closed'}">${h}</section>`;
 }
 function myCards(){
@@ -591,8 +591,45 @@ let detailsOpen=false;
 // side は開いているタブ（score / nego / bank / log / null）、hand は手札を開いているか
 const ui={side:null,hand:true};
 try{const d=JSON.parse(localStorage.getItem('catan-ui'));if(d){ui.side=['score','nego','bank','log'].includes(d.side)?d.side:null;ui.hand=d.hand!==false}}catch{}
-let moved=null; // いま開いたタブ（1回だけ動きを付ける）
-function openSide(k){if(ui.side!==k)moved=k?'side':null;ui.side=k;saveUi()}
+function openSide(k){ui.side=k;saveUi()}
+// 開け閉めの動き。タブと中身を一体で滑らせ、盤も一緒に動かす。
+// 描き直しは一瞬で済ませ、前に見えていた位置から今の位置まで transform で動かす。
+// 動いている間にまた描き直したときは、続きの時刻から動かし直す（slide に残しておく）
+const SLIDE=260;
+let slide=null;
+const seen=()=>{ // いま見えている位置
+  const at=s=>$(s)?.getBoundingClientRect(),svg=$('.game #boardbox>svg');
+  if(!svg)return null;
+  const b=svg.getBoundingClientRect(),v=svg.viewBox.baseVal;
+  return{drawer:$('.drawer:not(.ghost)'),hand:$('#act>.body'),d:at('.drawer:not(.ghost)'),h:at('#act>.body'),rail:at('.rail'),gear:at('.rail .gear'),act:at('#act'),
+    x:b.left+b.width/2,y:b.top+b.height/2,k:Math.min(b.width/v.width,b.height/v.height)};
+};
+function ghost(e,r,x,y,z){ // 閉じる側の中身。滑って出ていくまでの間だけ残す
+  const g=e.cloneNode(true);
+  g.classList.add('ghost');g.inert=true;g.setAttribute('aria-hidden','true');
+  for(const c of[g,...g.querySelectorAll('*')])for(const a of['id','data-k','data-scroll'])c.removeAttribute(a);
+  g.style.cssText=`position:fixed;margin:0;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none;overflow:hidden;background:var(--card);z-index:${z}`;
+  return{e:g,top:(e.querySelector(':scope>.body')||e).scrollTop,to:[{transform:'none'},{transform:`translate(${x}px,${y}px)`}]};
+}
+function startSlide(a){
+  const b=seen();
+  if(!a||!b||calm.matches||(!a.drawer===!b.drawer&&!a.hand===!b.hand))return;
+  const phone=innerWidth<=700,dx=phone?0:a.rail.left-b.rail.left,dy=a.act.top-b.act.top,from=(x,y,more='')=>[{transform:`translate(${x}px,${y}px)${more}`},{transform:'none'}];
+  slide={at:performance.now(),ghosts:[],moves:[['.rail',from(dx,0)],['.rail .gear',from(0,phone?0:a.gear.top-b.gear.top)],['#act',from(0,dy)],
+    ['#boardbox>svg',from(a.x-b.x,a.y-b.y,` scale(${a.k/b.k})`)]]};
+  // スマホはタブが上にあるので、タブの下から下りてくる
+  if(b.drawer&&!a.drawer)slide.moves.push(['.drawer:not(.ghost)',from(dx,phone?-b.d.height:0)]);
+  else if(b.drawer&&dy>0)slide.moves.push(['.drawer:not(.ghost)',[{boxShadow:`0 ${dy}px 0 #fbf7ec`},{boxShadow:`0 ${dy}px 0 #fbf7ec`}]]);
+  if(a.drawer&&!b.drawer)slide.ghosts.push(ghost(a.drawer,a.d,-dx,phone?-a.d.height:0,3));
+  if(a.hand&&!b.hand)slide.ghosts.push(ghost(a.hand,a.h,0,-dy,4));
+}
+function runSlide(){
+  const t=slide?performance.now()-slide.at:SLIDE;
+  if(t>=SLIDE||!$('.game')){slide=null;return}
+  const go=(e,k)=>{if(e){const a=e.animate(k,{duration:SLIDE,easing:'cubic-bezier(.2,.75,.25,1)',fill:'forwards'});a.currentTime=t;return a}};
+  for(const[s,k]of slide.moves){const a=go($(s),k);if(a)a.onfinish=()=>a.cancel()}
+  for(const g of slide.ghosts){$('.game').append(g.e);(g.e.querySelector(':scope>.body')||g.e).scrollTop=g.top;go(g.e,g.to).onfinish=()=>g.e.remove()}
+}
 const saveUi=()=>{try{localStorage.setItem('catan-ui',JSON.stringify(ui))}catch{}};
 function rail(){
   const waiting=S.offers.filter(o=>o.status==='open'&&o.replies[S.me]==='wait'&&later.has(o.id)).length;
@@ -604,7 +641,7 @@ function side(){
   if(!ui.side)return'';
   const body={score:()=>`<div class="players" id="players">${players()}</div>`,nego:()=>`<div id="nego">${nego()}</div>`,bank:()=>`<div id="bank"><h2>銀行・港と交換</h2>${bank()}</div>`,
     log:()=>`<div id="logbox"><h2>記録</h2><div class="log">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div>`}[ui.side]();
-  return`<aside class="drawer ${moved==='side'?'new':''}">${notices()}<div class="body" data-scroll="${ui.side}" tabindex="-1">${body}</div></aside>`;
+  return`<aside class="drawer">${notices()}<div class="body" data-scroll="${ui.side}" tabindex="-1">${body}</div></aside>`;
 }
 
 /* ---------- 交渉の通知 ---------- */
@@ -630,8 +667,8 @@ function pop(e){
 function placeFeed(){
   const box=$('#feed'),stage=$('.game .boardbox')?.getBoundingClientRect();
   if(!stage){box.replaceChildren();return}
-  const phone=innerWidth<=700,cards=$('.game>.notes')?.getBoundingClientRect(),drawer=$('.drawer')?.getBoundingClientRect();
-  const right=drawer?Math.min(stage.right,drawer.left):stage.right,room=right-stage.left-16;
+  const phone=innerWidth<=700,cards=$('.game>.notes')?.getBoundingClientRect(),side=$(innerWidth<=700?'.drawer:not(.ghost)':'.rail')?.getBoundingClientRect();
+  const right=side?Math.min(stage.right,side.left):stage.right,room=right-stage.left-16;
   // スマホでは、交渉の通知か手札のタブのすぐ上に出す
   const bottom=phone?(cards?cards.top:stage.bottom-28):stage.bottom,top=!phone&&cards?cards.bottom:stage.top;
   box.style.cssText=`right:${innerWidth-right+8}px;bottom:${innerHeight-bottom+8}px;width:${Math.min(400,room)}px;max-height:${Math.max(0,bottom-top-16)}px`;
@@ -795,11 +832,11 @@ let resetting=false;
 function render(){
   if(!S)return;
   const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
-  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),tops={};
+  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),tops={},before=seen();
   document.querySelectorAll('[data-scroll]').forEach(e=>{tops[e.dataset.scroll]=e.scrollTop});
   if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
-  else root.innerHTML=`<main class="game"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div>${ui.side?side():notices()}<nav class="rail" aria-label="タブ">${rail()}</nav>${actions()}</main>`;
-  moved=null;placeFeed();
+  else root.innerHTML=`<main class="game ${ui.side?'open':''}"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div>${ui.side?side():notices()}<nav class="rail" aria-label="タブ">${rail()}</nav>${actions()}</main>`;
+  placeFeed();startSlide(before);runSlide();
   document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open)box.innerHTML=settings();
   if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
@@ -851,7 +888,7 @@ document.addEventListener('click',async ev=>{
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
       const d=await post('/api/new',{seats,name:form.name,pace:form.pace,...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
     case'side':openSide(ui.side===a[0]?null:a[0]);break;
-    case'hand':ui.hand=!ui.hand;if(ui.hand)moved='hand';saveUi();break;
+    case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;
     case'note':notes=notes.filter(x=>x.id!==n[0]);break;
     case'settings':$('#settings').innerHTML=settings();$('#settings').showModal();return;
