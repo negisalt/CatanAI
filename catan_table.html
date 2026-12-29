@@ -147,14 +147,84 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   .app{display:flex;flex-direction:column;padding:8px;gap:8px}
   .left,.right{display:contents}
   .app>*,.left>*,.right>*{order:5}
-  #players{order:1}#boardbox{order:2}#act,#edit{order:3}#nego{order:4}
-  .players{grid-template-columns:1fr 1fr}
-  .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
+  #boardbox{order:2}#edit{order:3}
   .boardbox>svg{max-height:none;min-height:0}
-  .bankinfo{position:static;text-align:center;padding:0 8px 8px}.bankinfo br{display:none}
   .boardbox .gear{bottom:auto;top:10px;right:10px}
+}
+/* ---------- 対局の画面：盤を画面いっぱいに出し、ほかは引っ込められるタブにする ---------- */
+.game{height:100vh;height:100dvh;display:grid;grid-template:"stage side rail" minmax(0,1fr) "act act act" auto/minmax(0,1fr) auto auto;overflow:hidden}
+.game .boardbox{grid-area:stage;border-radius:0;min-width:0;min-height:0}
+.game .boardbox>svg{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);max-height:none;min-height:0}
+.rail{grid-area:rail;display:flex;flex-direction:column;gap:8px;padding:12px 0;background:var(--felt2);width:78px;align-items:stretch}
+.tabbtn{position:relative;border:0;border-radius:10px 0 0 10px;background:#dcd5bf;padding:9px 6px;font-size:13px;font-weight:700;line-height:1.3;text-align:center}
+.tabbtn.on{background:var(--card);color:var(--ink);box-shadow:inset 4px 0 0 var(--go)}
+.tabbtn .badge{position:absolute;left:-7px;top:-7px;min-width:22px;height:22px;border-radius:11px;background:var(--go);color:#fff;display:grid;place-items:center;font-size:13px}
+.mini{display:grid;gap:3px;margin-top:5px}
+.mini span{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;font-size:15px;padding:1px 0}
+.mini .now{box-shadow:0 0 0 2px var(--go)}
+.mini .mine{background:#fff3cf}
+.rail .gear{margin:auto auto 0}
+.drawer{grid-area:side;width:352px;min-height:0;display:flex;flex-direction:column;background:var(--card);z-index:3}
+.drawer>.body{flex:1;min-height:0;overflow:auto;padding:12px}
+.drawer .log{max-height:none}
+.drawer .send{position:sticky;bottom:-12px;background:var(--card);padding:8px 0 10px}
+.game .players{grid-template-columns:1fr}
+.notes{display:grid;gap:8px;align-content:start}
+.game>.notes{grid-area:stage;justify-self:end;align-self:start;width:min(322px,calc(100% - 16px));max-height:calc(100% - 66px);overflow:hidden auto;margin:58px 8px 8px;padding:2px;z-index:3}
+.drawer>.notes{flex:none;max-height:62%;overflow:hidden auto;padding:10px 10px 0}
+.notes .offer{margin:0;box-shadow:0 4px 16px #0007}
+.notes .later{float:right;font-size:13px}
+.note{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#fbf7ec;border-left:5px solid var(--mut);border-radius:9px;padding:7px 10px;font-size:13.5px;box-shadow:0 3px 12px #0006}
+.note.good{border-color:var(--ok)}
+.note button{min-height:28px;padding:0 8px;border:0;background:none}
+#act{grid-area:act;position:relative;background:var(--card);z-index:4;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+#act>.body{overflow:auto;max-height:42vh}
+.handtab{position:absolute;left:12px;bottom:100%;border:0;border-radius:10px 10px 0 0;background:var(--card);font-size:13px;font-weight:700;min-height:32px;padding:4px 14px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.bar .say{flex:1 1 200px;font-size:16px}
+.build{display:flex;flex-wrap:wrap;gap:6px}
+.build button{padding:4px 9px}
+.mycards{display:flex;flex-wrap:wrap;gap:0 24px}
+.mycards>.res-part{flex:1 1 330px;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#live{position:fixed;top:0;left:0}
+@media (prefers-reduced-motion:no-preference){
+  .note.new,.notes .offer.new{animation:come .3s ease-out}
+  .drawer.new{animation:come .2s ease-out}
+  #act>.body.new{animation:rise .2s ease-out}
+  @keyframes come{from{transform:translateX(40px);opacity:0}}
+  @keyframes rise{from{transform:translateY(30px);opacity:0}}
+}
+@media (min-width:1200px){ /* 通知が盤にかからないように、盤を少し左に寄せる */
+  .game .boardbox:not(:has(+.drawer))>svg{width:calc(100% - 334px)}
+}
+@media (max-width:900px){ /* 横に余裕がないときは、盤を縮めずに上へ重ねる */
+  .drawer{grid-area:stage;justify-self:end;width:min(352px,100%);box-shadow:-4px 0 16px #0007}
+}
+@media (max-width:700px){
+  .game{grid-template:"rail" auto "stage" minmax(0,1fr) "act" auto/minmax(0,1fr)}
+  .rail{flex-direction:row;width:auto;padding:8px 8px 0;gap:6px;align-items:flex-end}
+  .tabbtn{border-radius:10px 10px 0 0;padding:6px 10px;min-height:42px;display:flex;align-items:center;gap:7px}
+  .tabbtn.on{box-shadow:inset 0 4px 0 var(--go)}
+  .tabbtn .badge{left:auto;right:-4px}
+  .mini{display:flex;gap:2px;margin:0}
+  .mini span{gap:3px;padding:1px 4px}
+  .mini .dot{width:11px;height:11px}
+  .rail .gear{margin:0 0 6px auto;width:38px;height:38px}
+  .drawer{width:100%;align-self:start;max-height:calc(100% - 33px);box-shadow:0 8px 16px #0007}
+  .game .players{grid-template-columns:1fr 1fr}
+  .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
   .pl .you{display:none}
-  #act{position:sticky;bottom:0;z-index:4;box-shadow:0 -4px 14px #0004}
+  .game .boardbox{display:flex;flex-direction:column;padding-bottom:33px}
+  .game .boardbox>svg{position:static;width:100%;height:auto;flex:0 1 auto;min-height:0}
+  .bankinfo{position:static;text-align:center;padding:0 8px 4px}.bankinfo br{display:none}
+  .game>.notes{align-self:end;justify-self:stretch;width:auto;margin:0 6px 36px;max-height:calc(100% - 42px)} /* 手札のタブのすぐ上に出す */
+  .notes .offer{padding:7px 9px}
+  .notes .deal{grid-template-columns:auto 1fr auto 1fr;gap:4px 6px}
+  .notes .offer button{min-height:36px}
+  .dice{left:8px;top:8px}.dice b{width:30px;height:30px;font-size:17px}
+  .build button{font-size:13px;padding:3px 7px;min-height:34px}
+  .closed .build .chips{display:none}
 }
 </style>
 </head>
@@ -163,6 +233,7 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="art"><clipPath id="hex"><polygon points="0,-1 .866,-.5 .866,.5 0,1 -.866,.5 -.866,-.5"/></clipPath></defs></svg>
 <dialog id="settings" aria-labelledby="settings-title"></dialog>
 <div id="roll" class="roll" aria-hidden="true" hidden></div>
+<div id="live" class="sr" role="status"></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script>
 "use strict";
@@ -206,7 +277,7 @@ async function loop(){
       if(!S||d.version!==S.version||d.me!==S.me){
         const old=S;
         if(isNewRoll(old,d)){await rollDice(d);if(S!==old)continue}
-        S=d;update();
+        S=d;update(old);
       }
     }catch(e){
       if(e&&e.name==='AbortError')continue;
@@ -229,7 +300,7 @@ function cube(n){
   return`<div class="hop"><div class="cube" style="--x:${FACE[n][0]}deg;--y:${FACE[n][1]}deg">${faces}</div></div>`;
 }
 async function rollDice(d){
-  const e=$('#roll'),box=$('#boardbox').getBoundingClientRect(),n=d.dice[0]+d.dice[1];
+  const e=$('#roll'),box=$('#boardbox>svg').getBoundingClientRect(),n=d.dice[0]+d.dice[1];
   const fast=d.pace==='fast',t=calm.matches?0:fast?550:1000;
   const top=Math.max(box.top,0),bottom=Math.min(box.bottom,innerHeight),seen=bottom-top>220;
   rollTimers.forEach(clearTimeout);rollTimers=[];
@@ -245,10 +316,11 @@ async function rollDice(d){
 }
 function saveToken(t){token=t;try{t?localStorage.setItem('catan-token',t):localStorage.removeItem('catan-token')}catch{}S=null;poll?.abort()}
 
-function update(){
+function update(old){
   if(S.phase!=='lobby'){
     if(S.game!==lastGame){lastGame=S.game;draft=newDraft();mode=sel=card=null;yop=[];tab='nego'}
     if(!S.moves.length){mode=null;sel=null;card=null;yop=[]}
+    collectNotes(old);
     if(!S.canTrade)draft=newDraft();
     draft.give=draft.give.map((k,r)=>Math.min(k,hand()[r]));
     if(draft.parent&&!S.offers.some(o=>o.id===draft.parent&&o.status==='open'))draft=newDraft();
@@ -399,40 +471,40 @@ function status(){
   return'あなたの番です';
 }
 function actions(){
-  let h=`<div class="row"><div class="say" aria-live="polite">${status()}</div>`;
-  if(S.phase==='over'){
-    h+=`<a href="/api/log" download>${'<button tabindex="-1">記録（JSON）を保存</button>'}</a>${S.host?btn('again','次の対局を用意','go'):''}</div>`;
-    return h;
-  }
-  if(S.moves.length&&S.phase==='turn'){
-    if(can('roll'))h+=btn('mv:roll','サイコロを振る','go');
-    if(can('end'))h+=btn('mv:end','ターンを終える','go');
-  }
-  h+='</div>';
+  const seated=S.me!=null,over=S.phase==='over',mine=S.moves.length&&S.phase==='turn';
+  const open=seated&&(ui.hand||S.phase==='discard'&&S.actor===S.me); // 捨て札のときは必ず開く
+  let h=seated?`<button class="handtab" data-k="hand" aria-expanded="${open}">手札 ${S.players[S.me].cards}枚${S.players[S.me].devs?`・発展 ${S.players[S.me].devs}枚`:''} <span aria-hidden="true">${open?'▼':'▲'}</span></button>`:'';
+  h+=`<div class="bar"><div class="say" aria-live="polite">${status()}</div>`;
+  if(over)h+=`<a href="/api/log" download><button tabindex="-1">記録（JSON）を保存</button></a>${S.host?btn('again','次の対局を用意','go'):''}`;
+  if(seated&&S.turn!==S.me&&S.players[S.turn].ai&&S.phase!=='setup'&&!over)
+    h+=S.hold===S.me?'<span class="mut">AIを最大90秒止めています</span>'+btn('hold:0','待つのをやめる','on'):S.hold!=null?`<span class="mut">${P(S.hold)}が交渉を考えています</span>`:btn('hold:1','待った（交渉を考える）');
   if(sel&&sel.startsWith('robber:')){
     const t=+sel.split(':')[1],vs=group('robber').filter(a=>a[0]===t).map(a=>a[1]);
-    h+=`<div class="row" style="margin-top:8px">${vs.map(v=>btn(`mv:robber:${t}:${v}`,v<0?'ここに置く':`${P(v)}から1枚奪う`,'go')).join('')}</div>`;
-  }else if(sel)h+=`<div class="row" style="margin-top:8px">${btn('mv:'+sel,'ここに置く','go')}<span class="mut">別の場所を選び直せます</span></div>`;
-  if(S.moves.length&&S.phase==='turn'&&S.rolled){
+    h+=vs.map(v=>btn(`mv:robber:${t}:${v}`,v<0?'ここに置く':`${P(v)}から1枚奪う`,'go')).join('');
+  }else if(sel)h+=btn('mv:'+sel,'ここに置く','go');
+  if(mine&&S.rolled){
     const b=(k,l)=>btn('mode:'+k,l,mode===k?'on':'',!group(k).length);
-    h+=`<div class="row" style="margin-top:8px">${b('road',`道 ${chips([1,1,0,0,0])}`)}${b('settle',`開拓地 ${chips([1,1,1,1,0])}`)}${b('city',`都市 ${chips([0,0,0,2,3])}`)}${btn('mv:dev',`発展カード ${chips([0,0,1,1,1])}`,'',!can('dev'))}</div>`;
+    h+=`<div class="build">${b('road',`道 ${chips([1,1,0,0,0])}`)}${b('settle',`開拓地 ${chips([1,1,1,1,0])}`)}${b('city',`都市 ${chips([0,0,0,2,3])}`)}${btn('mv:dev',`発展カード ${chips([0,0,1,1,1])}`,'',!can('dev'))}</div>`;
   }
-  if(S.me!=null)h+=myCards();
-  return h;
+  if(mine&&can('roll'))h+=btn('mv:roll','サイコロを振る','go');
+  if(mine&&can('end'))h+=btn('mv:end','ターンを終える','go');
+  h+='</div>';
+  if(open)h+=`<div class="body ${moved==='hand'?'new':''}" data-scroll="hand">${myCards()}</div>`;
+  return`<section id="act" class="${open?'':'closed'}">${h}</section>`;
 }
 function myCards(){
   const me=S.players[S.me],dis=S.phase==='discard'&&S.actor===S.me;
   const total=me.hand.reduce((a,b)=>a+b,0);
-  let h=`<div style="margin-top:10px"><span class="mut">手札 ${total}枚</span>${total?fan(me.hand,dis?r=>rcard(r,'mv:discard:'+r,`${RN[r]}を1枚捨てる`,'pick'):null):'<div class="mut">いま持っているカードはありません</div>'}</div>`;
+  let h=`<div class="mycards"><div class="res-part">${total?fan(me.hand,dis?r=>rcard(r,'mv:discard:'+r,`${RN[r]}を1枚捨てる`,'pick'):null):'<div class="mut">いま持っているカードはありません</div>'}</div>`;
   if(me.devs){
     const use=[can('knight'),group('yop').length,group('mono').length,can('roadbuild'),0];
     const face=i=>`<i>${DEV[i]}</i><u aria-hidden="true">${DI[i]}</u>`;
-    h+=`<div style="margin-top:6px"><span class="mut">発展カード ${me.devs}枚</span><div class="cards" style="padding:3px 1px">${me.dev.map((k,i)=>times(k,j=>i===4?`<span class="rc dv">${face(i)}</span>`:btn(`card:${i}:${j}`,face(i),'rc dv '+(card===i&&cardAt===j?'on':''),!use[i]))).join('')}</div></div>`;
+    h+=`<div><div class="cards" style="padding:3px 1px" aria-label="発展カード">${me.dev.map((k,i)=>times(k,j=>i===4?`<span class="rc dv">${face(i)}</span>`:btn(`card:${i}:${j}`,face(i),'rc dv '+(card===i&&cardAt===j?'on':''),!use[i]))).join('')}</div></div></div>`;
     if(card===0)h+=`<div class="row" style="margin-top:8px">${btn('mv:knight','騎士を使う','go')}</div>`;
     if(card===3)h+=`<div class="row" style="margin-top:8px">${btn('mv:roadbuild','道を2本、無料で置く','go')}</div>`;
     if(card===2)h+=`<div style="margin-top:8px"><span class="mut">全員から集める資源</span><div class="cards">${RN.map((n,r)=>rcard(r,'mv:mono:'+r,n+'を全員から集める')).join('')}</div></div>`;
     if(card===1)h+=`<div style="margin-top:8px"><span class="mut">銀行からもらう2枚${yop.length?`（1枚目：${RN[yop[0]]}）`:''}</span><div class="cards">${RN.map((n,r)=>rcard(r,'yop:'+r,n+'をもらう','',!S.bank[r])).join('')}</div></div>`;
-  }
+  }else h+='</div>';
   return h;
 }
 
@@ -444,10 +516,10 @@ function players(){
 
 /* ---------- 交渉 ---------- */
 const WHY={leader:'8点以上の人とは交換しません',pass:'この条件では受けません',human:'断りました'};
-function offerCard(o){
+function offerCard(o,cls='',extra=''){
   const me=S.me,toMe=o.replies[me]==='wait'&&o.status==='open',mine=o.frm===me;
   const who=o.to.length===S.players.length-1&&o.to.length>1?'全員':o.to.map(P).join('・');
-  let h=`<div class="offer ${toMe||(mine&&Object.values(o.replies).includes('yes')&&o.status==='open')?'need':''} ${o.status!=='open'?'done':''}"><b>${P(o.frm)}から${who}へ${o.parent?'の逆提案':''}</b>`;
+  let h=`<div class="offer ${toMe||(mine&&Object.values(o.replies).includes('yes')&&o.status==='open')?'need':''} ${o.status!=='open'?'done':''} ${cls}">${extra}<b>${P(o.frm)}から${who}へ${o.parent?'の逆提案':''}</b>`;
   h+=toMe?`<div class="deal"><span>あなたがもらう</span><span>${chips(o.give)}</span><span>あなたが出す</span><span>${chips(o.get)}</span></div>`
     :`<div class="deal"><span>${P(o.frm)}が出す</span><span>${chips(o.give)}</span><span>${P(o.frm)}がもらう</span><span>${chips(o.get)}</span></div>`;
   if(o.status!=='open'){
@@ -481,7 +553,7 @@ function composer(){
     target=`<span class="mut">相手</span> ${all.map(i=>btn('to:'+i,P(i),to.includes(i)?'on':'')).join('')}`;
   }
   const ready=draft.give.some(Boolean)&&draft.get.some(Boolean)&&(!draft.to||draft.to.length);
-  return`<div class="row">${target}</div>${grid}<div class="row">${btn('send',src?'逆提案する':'提案する','go',!ready)}${btn('clear','選び直す','',!draft.give.some(Boolean)&&!draft.get.some(Boolean))}</div>`;
+  return`<div class="row">${target}</div>${grid}<div class="row send">${btn('send',src?'逆提案する':'提案する','go',!ready)}${btn('clear','選び直す','',!draft.give.some(Boolean)&&!draft.get.some(Boolean))}</div>`;
 }
 function bank(){
   const g=group('bank');
@@ -490,21 +562,74 @@ function bank(){
   return Object.entries(by).map(([k,to])=>{const[a,n]=k.split(':').map(Number);return`<div class="swap small"><span class="mut">${n===4?'銀行（4:1）':`港（${n}:1）`}：もらうカードを押すと交換します</span><span class="cards" role="img" aria-label="${RN[a]}を${n}枚出す">${times(n,()=>rcard(a))}</span><b>→</b><span class="cards">${to.map(b=>rcard(b,`mv:bank:${a}:${n}:${b}`,`${RN[a]}${n}枚を${RN[b]}1枚と交換`)).join('')}</span></div>`}).join('');
 }
 function nego(){
-  const seated=S.me!=null,my=S.turn===S.me,open=S.offers.filter(o=>o.status==='open'),done=S.offers.filter(o=>o.status!=='open').reverse();
+  const seated=S.me!=null,my=S.turn===S.me,open=S.offers.filter(o=>o.status==='open'&&(!asks(o)||later.has(o.id))),done=S.offers.filter(o=>o.status!=='open').reverse();
   open.sort((a,b)=>(b.replies[S.me]==='wait')-(a.replies[S.me]==='wait')||a.id-b.id);
   let h='';
   if(seated&&my)h+=`<div class="tabs">${btn('tab:nego','交渉',tab==='nego'?'on':'')}${btn('tab:bank','銀行・港',tab==='bank'?'on':'')}</div>`;
   else h+='<h2>交渉</h2>';
-  if(seated&&my&&tab==='bank')return h+bank()+open.map(offerCard).join('');
-  if(seated&&!my&&S.players[S.turn].ai&&S.phase!=='setup'&&S.phase!=='over')
-    h+=`<div class="row" style="margin:6px 0">${S.hold===S.me?btn('hold:0','待つのをやめる','on')+'<span class="mut">AIを最大90秒止めています</span>':S.hold!=null?`<span class="mut">${P(S.hold)}が交渉を考えています</span>`:btn('hold:1','待った（交渉を考える）')}</div>`;
-  h+=open.map(offerCard).join('');
+  if(seated&&my&&tab==='bank')return h+bank()+open.map(o=>offerCard(o)).join('');
+  h+=open.map(o=>offerCard(o)).join('');
   if(seated&&S.canTrade)h+=`<div style="margin-top:10px">${composer()}</div>`;
   else if(!open.length&&S.phase!=='over')h+='<p class="mut" style="margin-top:4px">サイコロを振ったあとに、手番の人と交換できます。</p>';
-  if(done.length)h+=`<details style="margin-top:10px" ${detailsOpen?'open':''} id="done"><summary class="mut">このターンの交渉（${done.length}件）</summary>${done.map(offerCard).join('')}</details>`;
+  if(done.length)h+=`<details style="margin-top:10px" ${detailsOpen?'open':''} id="done"><summary class="mut">このターンの交渉（${done.length}件）</summary>${done.map(o=>offerCard(o)).join('')}</details>`;
   return h;
 }
 let detailsOpen=false;
+
+/* ---------- 引っ込められるタブ ---------- */
+// side は開いているタブ（score / nego / log / null）、hand は手札を開いているか
+const ui={side:null,hand:true};
+try{const d=JSON.parse(localStorage.getItem('catan-ui'));if(d){ui.side=['score','nego','log'].includes(d.side)?d.side:null;ui.hand=d.hand!==false}}catch{}
+let moved=null; // いま開いたタブ（1回だけ動きを付ける）
+function openSide(k){if(ui.side!==k)moved=k?'side':null;ui.side=k;saveUi()}
+const saveUi=()=>{try{localStorage.setItem('catan-ui',JSON.stringify(ui))}catch{}};
+function rail(){
+  const waiting=S.offers.filter(o=>o.status==='open'&&o.replies[S.me]==='wait'&&later.has(o.id)).length;
+  const t=(k,label,more='')=>`<button class="tabbtn ${ui.side===k?'on':''}" data-k="side:${k}" aria-expanded="${ui.side===k}">${label}${more}</button>`;
+  const mini=`<span class="mini">${S.players.map((p,i)=>`<span class="${i===S.turn&&S.phase!=='over'?'now':''} ${i===S.me?'mine':''}" title="${esc(p.name)}"><span class="dot" style="background:${p.color}"></span><span class="sr">${esc(p.name)}</span>${p.vp}</span>`).join('')}</span>`;
+  return t('score','得点',mini)+t('nego','交渉・交換',waiting?`<span class="badge" aria-label="返事待ち${waiting}件">${waiting}</span>`:'')+t('log','記録')+gear();
+}
+function side(){
+  if(!ui.side)return'';
+  const body={score:()=>`<div class="players" id="players">${players()}</div>`,nego:()=>`<div id="nego">${nego()}</div>`,
+    log:()=>`<div id="logbox"><h2>記録</h2><div class="log">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div>`}[ui.side]();
+  return`<aside class="drawer ${moved==='side'?'new':''}">${notices()}<div class="body" data-scroll="${ui.side}" tabindex="-1">${body}</div></aside>`;
+}
+
+/* ---------- 交渉の通知 ---------- */
+// 返事の要るもの（自分への提案と、自分の提案）は終わるまで残す。結果の知らせは数秒で消す
+const later=new Set(),shown=new Set(); // 「あとで」にした提案、もう一度出した提案
+let notes=[],noteId=0;
+const asks=o=>o.status==='open'&&S.me!=null&&(o.replies[S.me]==='wait'||o.frm===S.me);
+const noticed=()=>S.offers.filter(o=>asks(o)&&!later.has(o.id)).sort((a,b)=>(b.replies[S.me]==='wait')-(a.replies[S.me]==='wait')||a.id-b.id);
+function say(html,good,ms){
+  const id=++noteId;
+  notes=[...notes.slice(-2),{id,html,good,fresh:true}];
+  setTimeout(()=>{if(notes.some(n=>n.id===id)){notes=notes.filter(n=>n.id!==id);render()}},ms);
+}
+function collectNotes(old){
+  if(!old||old.game!==S.game||old.phase==='lobby'){notes=[];later.clear();shown.clear();old=null}
+  for(const id of later)if(!S.offers.some(o=>o.id===id))later.delete(id);
+  const live=[],k=old?S.eventCount-old.eventCount:0;
+  if(k>0)for(const e of S.events.slice(-k)){
+    if(e.type!=='trade')continue;
+    if(e.result==='accepted'){say(line(e),true,6000);live.push(`${P(e.actor)}と${P(e.with)}の交渉が成立`)}
+    else if(e.result==='rejected'&&e.actor===S.me){
+      const o=[...S.offers].reverse().find(o=>o.frm===S.me&&o.status==='rejected');
+      const why=o?o.to.filter(q=>o.replies[q]==='no'&&WHY[o.notes[q]]).map(q=>`<br><span class="mut">${P(q)}：${WHY[o.notes[q]]}</span>`).join(''):'';
+      say(`<b>あなたの提案は成立しませんでした</b>${why}`,false,7000);live.push('あなたの提案は成立しませんでした');
+    }else if(e.result==='withdrawn'&&old.offers.some(o=>o.status==='open'&&o.frm===e.actor&&o.replies[S.me]==='wait'))say(`${P(e.actor)}の提案は取り下げられました`,false,4000);
+  }
+  for(const o of noticed())if(!old?.offers.some(x=>x.id===o.id)&&o.frm!==S.me)live.push(`${P(o.frm)}から交渉が来ました。もらう：${countText(o.give)}。出す：${countText(o.get)}`);
+  if(live.length)$('#live').textContent=live.join('。');
+}
+function notices(){
+  const a=noticed();
+  if(!a.length&&!notes.length)return'';
+  const h=a.map(o=>{const first=!shown.has(o.id);shown.add(o.id);return offerCard(o,first?'new':'',btn('later:'+o.id,'あとで','link later'))}).join('')
+    +notes.map(n=>{const first=n.fresh;n.fresh=false;return`<div class="note ${n.good?'good':''} ${first?'new':''}"><span>${n.html}</span><button data-k="note:${n.id}" aria-label="通知を消す">×</button></div>`}).join('');
+  return`<section class="notes" aria-label="交渉の通知" data-scroll="notes">${h}</section>`;
+}
 
 /* ---------- 記録 ---------- */
 function line(e){
@@ -637,13 +762,15 @@ let resetting=false;
 function render(){
   if(!S)return;
   const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
-  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),top=$('.log')?.scrollTop||0;
+  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),tops={};
+  document.querySelectorAll('[data-scroll]').forEach(e=>{tops[e.dataset.scroll]=e.scrollTop});
   if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
-  else root.innerHTML=`<main class="app"><div class="left"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div>${gear()}</div><div class="panel" id="act">${actions()}</div></div><div class="right"><div class="panel players" id="players">${players()}</div><div class="panel" id="nego">${nego()}</div><div class="panel" id="logbox"><h2>記録</h2><div class="log" tabindex="0">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div></div></main>`;
+  else root.innerHTML=`<main class="game"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div>${ui.side?side():notices()}<nav class="rail" aria-label="タブ">${rail()}</nav>${actions()}</main>`;
+  moved=null;
+  document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open)box.innerHTML=settings();
   if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
   else if(key)[...(box.open?box:document).querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
-  if($('.log'))$('.log').scrollTop=top;
   const need=S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
   document.title=(need?'● ':'')+'カタンの卓';
 }
@@ -664,7 +791,7 @@ document.addEventListener('click',async ev=>{
   const[k,...a]=b.dataset.k.split(':'),n=a.map(Number);
   switch(k){
     case'mv':if(rolling)return;return move(a.join(':'));
-    case'mode':mode=mode===a[0]?null:a[0];sel=null;break;
+    case'mode':if(matchMedia('(max-width:900px)').matches&&ui.side)openSide(null);mode=mode===a[0]?null:a[0];sel=null;break;
     case'card':card=card===n[0]&&cardAt===n[1]?null:n[0];cardAt=n[1];yop=[];break;
     case'yop':yop.push(n[0]);if(yop.length===2){const key='yop:'+[...yop].sort().join(':');if(can(key))return move(key);toast('銀行にその組み合わせがありません');yop=[]}break;
     case'tab':tab=a[0];break;
@@ -680,7 +807,7 @@ document.addEventListener('click',async ev=>{
       return}
     case'yes':return act('reply',{id:n[0],yes:true});
     case'no':return act('reply',{id:n[0],yes:false});
-    case'ctr':{const o=S.offers.find(o=>o.id===n[0]);draft={give:o.get.map((x,r)=>Math.min(x,hand()[r])),get:[...o.give],to:null,parent:o.id};tab='nego';break}
+    case'ctr':{const o=S.offers.find(o=>o.id===n[0]);draft={give:o.get.map((x,r)=>Math.min(x,hand()[r])),get:[...o.give],to:null,parent:o.id};tab='nego';later.add(o.id);openSide('nego');break}
     case'deal':return act('confirm',{id:n[0],partner:n[1]});
     case'wd':return act('withdraw',{id:n[0]});
     case'hold':return act('hold',{on:!!n[0]});
@@ -691,6 +818,10 @@ document.addEventListener('click',async ev=>{
     case'f':form[a[0]]=a[0]==='pace'||a[0]==='board'?a[1]:n[1];if(form.people>form.size)form.people=form.size;break;
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
       const d=await post('/api/new',{seats,name:form.name,pace:form.pace,...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+    case'side':openSide(ui.side===a[0]?null:a[0]);break;
+    case'hand':ui.hand=!ui.hand;if(ui.hand)moved='hand';saveUi();break;
+    case'later':later.add(n[0]);break;
+    case'note':notes=notes.filter(x=>x.id!==n[0]);break;
     case'settings':$('#settings').innerHTML=settings();$('#settings').showModal();return;
     case'close':$('#settings').close();return;
     case'theme':form.theme=a.join(':');try{localStorage.setItem('catan-theme',form.theme)}catch{}break;
