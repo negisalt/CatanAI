@@ -30,7 +30,7 @@ h2{font-size:14px;font-weight:700}
 .panel{background:var(--card);border-radius:12px;padding:12px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .boardbox{background:var(--felt2);border-radius:12px;position:relative}
-.boardbox svg{display:block;width:100%;height:auto;max-height:calc(100vh - 350px);min-height:300px}
+.boardbox>svg{display:block;width:100%;height:auto;max-height:calc(100vh - 350px);min-height:300px}
 .dice{position:absolute;left:12px;top:12px;display:flex;gap:6px}
 .dice b{width:36px;height:36px;border-radius:8px;background:#fff;display:grid;place-items:center;font-size:20px}
 .dice b+b{background:#d33f2c;color:#fff}
@@ -120,6 +120,16 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 .themes button{padding:7px;display:grid;justify-items:center;gap:4px;max-width:150px;overflow-wrap:anywhere}
 .themes button.on{background:#fff3cf;color:var(--ink);border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
 .themes svg{width:120px;height:auto;display:block}
+.gear{width:42px;height:42px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;background:#fbf7ecee}
+.gear svg{width:24px;height:24px}
+.boardbox .gear{position:absolute;right:12px;bottom:12px;z-index:1}
+.lobby .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.lobby .gear{flex:none}
+#settings{border:0;border-radius:14px;padding:16px;background:var(--card);color:var(--ink);width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto}
+#settings::backdrop{background:#0009}
+#settings .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#settings .top h2{font-size:18px}
+#settings h3{font-size:14px;margin:0 0 6px}
 .spot{cursor:pointer}
 .spot:hover .ring{stroke-width:.1}
 .stock{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
@@ -140,8 +150,9 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   #players{order:1}#boardbox{order:2}#act,#edit{order:3}#nego{order:4}
   .players{grid-template-columns:1fr 1fr}
   .pl{padding:5px 7px}.pl .st{font-size:11.5px;gap:0 7px}
-  .boardbox svg{max-height:none;min-height:0}
+  .boardbox>svg{max-height:none;min-height:0}
   .bankinfo{position:static;text-align:center;padding:0 8px 8px}.bankinfo br{display:none}
+  .boardbox .gear{bottom:auto;top:10px;right:10px}
   .pl .you{display:none}
   #act{position:sticky;bottom:0;z-index:4;box-shadow:0 -4px 14px #0004}
 }
@@ -150,6 +161,7 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 <body>
 <div id="root"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="art"><clipPath id="hex"><polygon points="0,-1 .866,-.5 .866,.5 0,1 -.866,.5 -.866,-.5"/></clipPath></defs></svg>
+<dialog id="settings" aria-labelledby="settings-title"></dialog>
 <div id="roll" class="roll" aria-hidden="true" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script>
@@ -294,14 +306,17 @@ async function loadArt(url){
   }catch{} // 読めない画像のところは、シンプルな色のまま
 }
 const themeOf=id=>S.themes?.find(t=>t.id===id)||null;
-// 対局中の切り替え
-const themeRow=()=>S.themes?.length?`<div class="row" style="margin-top:8px"><span class="mut">タイル</span>${[{id:''},...S.themes].map(t=>btn('theme:'+esc(t.id),t.id?esc(t.id):'シンプル',t.id===(themeOf(form.theme)?form.theme:'')?'on':'')).join('')}</div>`:'';
 function themePicker(){
   const now=themeOf(form.theme)?form.theme:'',kinds=['wood','brick','sheep','wheat','ore','desert'];
   const sample=t=>`<svg viewBox="-.95 -1.05 6.15 3.6" aria-hidden="true">${kinds.map((r,i)=>{const id=art(t,r),x=(i%3)*1.732+(i>2?.866:0),y=i>2?1.5:0;
     return`<g transform="translate(${x} ${y})">${id?`<use href="#${id}"/>`:`<polygon points="0,-1 .866,-.5 .866,.5 0,1 -.866,.5 -.866,-.5" fill="var(--${r})" stroke="#efe4c4" stroke-width=".07"/>`}</g>`}).join('')}</svg>`;
   return`<div class="themes">${[{id:''},...S.themes].map(t=>`<button data-k="theme:${esc(t.id)}" class="${t.id===now?'on':''}" aria-pressed="${t.id===now}">${sample(t)}<span>${t.id?esc(t.id):'シンプル'}</span></button>`).join('')}</div>`;
 }
+
+/* ---------- 設定 ---------- */
+// #root の外の <dialog> なので、対局が進んで画面を描き直しても閉じない
+const gear=()=>`<button class="gear" data-k="settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.6"/>${Array.from({length:8},(_,i)=>`<path stroke-width="3.2" d="M12 5.2V2.2" transform="rotate(${i*45} 12 12)"/>`).join('')}</svg></button>`;
+const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。対局中でも変えられます。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
 
 /* ---------- 盤 ---------- */
 function layout(B){
@@ -584,7 +599,7 @@ function editor(){
   const gaps=['r','n','p'].filter(missing).map(k=>`${LAYER[k]}${missing(k)}`),noDesert=l==='n'&&left('r','desert')>0;
   const red=E.tiles.flatMap((t,i)=>t[1]===6||t[1]===8?[i]:[]),touching=red.some(i=>red.some(j=>j>i&&F.nodes[i].filter(v=>F.nodes[j].includes(v)).length>1));
   const hint=E.hold?.piece!=null?`${name(E.hold.piece)}を置く場所を、盤の上で押してください`:E.hold?'入れ替える相手の場所を押してください':missing(l)?'下から選んで、盤の上の置く場所を押してください':'盤の上で2か所を順に押すと入れ替わります。全部外して、1つずつ置くこともできます';
-  return`<main class="app"><div class="left"><div class="boardbox" id="boardbox"><svg ${BOX} role="group" aria-label="作っている盤">${h}</svg></div></div><div class="right"><div class="panel" id="edit"><h2>盤の配置を作る</h2>
+  return`<main class="app"><div class="left"><div class="boardbox" id="boardbox"><svg ${BOX} role="group" aria-label="作っている盤">${h}</svg>${gear()}</div></div><div class="right"><div class="panel" id="edit"><h2>盤の配置を作る</h2>
 <div class="row">${btn('rand:all','ランダムに配置','go')}${btn('rand:'+l,LAYER[l]+'だけランダム','',noDesert)}${btn('wipe','全部外す')}</div>
 <div class="row">${Object.entries(LAYER).map(([k,n])=>btn('layer:'+k,n+(missing(k)?`（あと${missing(k)}）`:''),k===l?'on':'')).join('')}</div>
 <p class="mut" aria-live="polite">${hint}</p>
@@ -598,7 +613,7 @@ ${gaps.length?`<p class="mut">まだ置いていないもの：${gaps.join('、'
 /* ---------- 参加画面 ---------- */
 function lobby(){
   const list=S.seats||[],waiting=list.length>0,free=list.some(s=>!s.ready);
-  let h='<div class="lobby"><div><h1>カタンの卓</h1><p class="sub">交渉しながらNegiBot2と、または部のみんなと対局します。</p></div>';
+  let h='<div class="lobby"><div class="top"><div><h1>カタンの卓</h1><p class="sub">交渉しながらNegiBot2と、または部のみんなと対局します。</p></div>'+gear()+'</div>';
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
   const themeField=S.themes?.length?`<div class="field"><label>タイルのテーマ</label>${themePicker()}</div>`:'';
   if(waiting){
@@ -607,7 +622,6 @@ function lobby(){
     else if(S.host)h+='<p style="margin-top:10px">ほかの端末から参加するには、PowerShellで Ctrl+C を押し、<b>--lan</b> を付けて起動し直してください。</p>';
     h+='</div>';
     if(S.me==null&&free)h+=`<div class="panel">${nameField}${btn('join','参加する','go')}</div>`;
-    if(themeField)h+=`<div class="panel">${themeField}<p class="mut">テーマは、この端末の表示だけに使われます。</p></div>`;
     if(S.host)h+=`<div>${btn('reset','席を作り直す')}</div>`;
     if(!resetting)return h+'</div>';
   }
@@ -624,10 +638,11 @@ function render(){
   if(!S)return;
   const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
   const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),top=$('.log')?.scrollTop||0;
-  if(S.phase==='lobby'||resetting){root.innerHTML=editing&&S.frame?editor():lobby()}
-  else root.innerHTML=`<main class="app"><div class="left"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div><div class="panel" id="act">${actions()}</div></div><div class="right"><div class="panel players" id="players">${players()}</div><div class="panel" id="nego">${nego()}</div><div class="panel" id="logbox"><h2>記録</h2><div class="log" tabindex="0">${log()}</div>${themeRow()}${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div></div></main>`;
+  if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
+  else root.innerHTML=`<main class="app"><div class="left"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" aria-label="サイコロ ${S.dice[0]+S.dice[1]}"><b>${S.dice[0]}</b><b>${S.dice[1]}</b></div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div>${gear()}</div><div class="panel" id="act">${actions()}</div></div><div class="right"><div class="panel players" id="players">${players()}</div><div class="panel" id="nego">${nego()}</div><div class="panel" id="logbox"><h2>記録</h2><div class="log" tabindex="0">${log()}</div>${S.host?`<div class="row" style="margin-top:8px">${btn('again','対局をやめて作り直す','link')}</div>`:''}</div></div></main>`;
+  const box=$('#settings');if(box.open)box.innerHTML=settings();
   if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
-  else if(key)[...document.querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
+  else if(key)[...(box.open?box:document).querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
   if($('.log'))$('.log').scrollTop=top;
   const need=S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
   document.title=(need?'● ':'')+'カタンの卓';
@@ -636,6 +651,8 @@ document.addEventListener('toggle',e=>{if(e.target.id==='done')detailsOpen=e.tar
 document.addEventListener('input',e=>{if(e.target.id==='name'){form.name=e.target.value;try{localStorage.setItem('catan-name',form.name)}catch{}}});
 document.addEventListener('keydown',e=>{const s=e.target.closest?.('[data-spot]');if(s&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickSpot(s.dataset.spot)}
   const g=e.target.closest?.('g[data-k]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+$('#settings').addEventListener('close',()=>$('.gear')?.focus({preventScroll:true}));
+$('#settings').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()}); // 枠の外を押したら閉じる
 function pickSpot(k){
   if(sel===k&&!k.startsWith('robber:'))return move(k);
   sel=k;
@@ -674,6 +691,8 @@ document.addEventListener('click',async ev=>{
     case'f':form[a[0]]=a[0]==='pace'||a[0]==='board'?a[1]:n[1];if(form.people>form.size)form.people=form.size;break;
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
       const d=await post('/api/new',{seats,name:form.name,pace:form.pace,...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+    case'settings':$('#settings').innerHTML=settings();$('#settings').showModal();return;
+    case'close':$('#settings').close();return;
     case'theme':form.theme=a.join(':');try{localStorage.setItem('catan-theme',form.theme)}catch{}break;
     case'edit':openEditor();break;
     case'back':editing=false;break;
