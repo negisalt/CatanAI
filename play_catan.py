@@ -1,7 +1,7 @@
 """交渉できるカタン対戦（人1〜4人＋NegiBot2）
 
-使い方（C:\\Unity_project\\CatanAI で）:
-    C:\\Unity_project\\catanatron\\venv\\Scripts\\python.exe play_catan.py
+使い方（準備のしかたは README.md）:
+    .\\.venv\\Scripts\\python.exe play_catan.py
 開いたページ（http://localhost:5002）で遊ぶ。終わるときは Ctrl+C。
 
 ほかの人も同じWi-Fiのスマホやパソコンから参加できるようにする:

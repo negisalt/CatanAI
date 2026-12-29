@@ -1,0 +1,2 @@
+# カタンのルールを動かす Catanatron。動作を確かめた版に固定している（PyPI の版では動かない）
+catanatron @ https://github.com/bcollazo/catanatron/archive/ecf931181b9a65bb4116a2153fb78c16f1438e00.zip
