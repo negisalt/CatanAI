@@ -187,9 +187,16 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 .build button{padding:4px 9px}
 .mycards{display:flex;flex-wrap:wrap;gap:0 24px}
 .mycards>.res-part{flex:1 1 330px;min-width:0}
+/* 起こったことの通知。盤の右下に出て、数秒で消える。下の盤はそのまま押せる */
+#feed{position:fixed;z-index:3;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:6px;pointer-events:none}
+#feed[hidden]{display:none}
+.pop{max-width:100%;display:flex;gap:8px;align-items:center;background:#fbf7ec;border-radius:10px;padding:7px 12px;font-size:14px;box-shadow:0 3px 12px #0007;transform-origin:100% 100%;transition:opacity .3s}
+.pop.out{opacity:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #live{position:fixed;top:0;left:0}
 @media (prefers-reduced-motion:no-preference){
+  .pop{animation:pop .42s cubic-bezier(.3,1.7,.5,1) both}
+  @keyframes pop{from{transform:translateY(16px) scale(.35);opacity:0}}
   .note.new,.notes .offer.new{animation:come .3s ease-out}
   .drawer.new{animation:come .2s ease-out}
   #act>.body.new{animation:rise .2s ease-out}
@@ -234,6 +241,7 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="art"><clipPath id="hex"><polygon points="0,-1 .866,-.5 .866,.5 0,1 -.866,.5 -.866,-.5"/></clipPath></defs></svg>
 <dialog id="settings" aria-labelledby="settings-title"></dialog>
 <div id="roll" class="roll" aria-hidden="true" hidden></div>
+<div id="feed" aria-hidden="true"></div>
 <div id="live" class="sr" role="status"></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script>
@@ -609,13 +617,35 @@ function say(html,good,ms){
   notes=[...notes.slice(-2),{id,html,good,fresh:true}];
   setTimeout(()=>{if(notes.some(n=>n.id===id)){notes=notes.filter(n=>n.id!==id);render()}},ms);
 }
+// 起こったことを右下に出す。描き直しで動きが途切れないように、#root の外に置く
+function pop(e){
+  if(e.type==='roll'||document.hidden)return; // 出目は中央の演出で見せる。裏にしていた間の分は、あとからまとめて出さない
+  const t=line(e),box=$('#feed');if(!t)return;
+  const d=document.createElement('div');d.className='pop';d.innerHTML=`<span class="dot" style="flex:none;background:${S.players[e.actor]?.color||'transparent'}"></span><span>${t}</span>`;
+  box.append(d);
+  while(box.children.length>(innerWidth<=700?3:4))box.firstChild.remove();
+  setTimeout(()=>d.classList.add('out'),5000);setTimeout(()=>d.remove(),5300);
+}
+function placeFeed(){
+  const box=$('#feed'),stage=$('.game .boardbox')?.getBoundingClientRect();
+  if(!stage){box.replaceChildren();return}
+  const phone=innerWidth<=700,cards=$('.game>.notes')?.getBoundingClientRect(),drawer=$('.drawer')?.getBoundingClientRect();
+  const right=drawer?Math.min(stage.right,drawer.left):stage.right,room=right-stage.left-16;
+  // スマホでは、交渉の通知か手札のタブのすぐ上に出す
+  const bottom=phone?(cards?cards.top:stage.bottom-28):stage.bottom,top=!phone&&cards?cards.bottom:stage.top;
+  box.style.cssText=`right:${innerWidth-right+8}px;bottom:${innerHeight-bottom+8}px;width:${Math.min(400,room)}px;max-height:${Math.max(0,bottom-top-16)}px`;
+  box.hidden=room<200;
+}
+addEventListener('resize',placeFeed);
 function collectNotes(old){
+  if(old?.game!==S.game)$('#feed').replaceChildren();
   if(!old||old.game!==S.game||old.phase==='lobby'){notes=[];later.clear();shown.clear();old=null}
   for(const id of later)if(!S.offers.some(o=>o.id===id))later.delete(id);
   const live=[],k=old?S.eventCount-old.eventCount:0;
   if(k>0)for(const e of S.events.slice(-k)){
+    pop(e);
     if(e.type!=='trade')continue;
-    if(e.result==='accepted'){say(line(e),true,6000);live.push(`${P(e.actor)}と${P(e.with)}の交渉が成立`)}
+    if(e.result==='accepted'){live.push(`${P(e.actor)}と${P(e.with)}の交渉が成立`)}
     else if(e.result==='rejected'&&e.actor===S.me){
       const o=[...S.offers].reverse().find(o=>o.frm===S.me&&o.status==='rejected');
       const why=o?o.to.filter(q=>o.replies[q]==='no'&&WHY[o.notes[q]]).map(q=>`<br><span class="mut">${P(q)}：${WHY[o.notes[q]]}</span>`).join(''):'';
@@ -768,7 +798,7 @@ function render(){
   document.querySelectorAll('[data-scroll]').forEach(e=>{tops[e.dataset.scroll]=e.scrollTop});
   if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
   else root.innerHTML=`<main class="game"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span style="white-space:nowrap">　発展カードの山 ${S.deck}</span></div></div>${ui.side?side():notices()}<nav class="rail" aria-label="タブ">${rail()}</nav>${actions()}</main>`;
-  moved=null;
+  moved=null;placeFeed();
   document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open)box.innerHTML=settings();
   if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
