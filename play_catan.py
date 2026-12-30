@@ -122,6 +122,7 @@ class Room:
         self.table = None
         self.map = None  # 自分で作った盤（None ならランダム）
         self.pace = "normal"
+        self.nego = True  # 交渉ありで遊ぶか
         self.hold = None  # (席, いつまで)
         self.urls = []
 
@@ -157,6 +158,7 @@ class Room:
             token = secrets.token_urlsafe(16)
             mine.update(name=clean_name(body.get("name"), seats), token=token)
         self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
+        self.nego = body.get("nego") is not False
         self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
         self.start_if_ready()
         self.changed()
@@ -177,7 +179,7 @@ class Room:
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
-            self.table = Table(self.seats, catan_map=self.map)
+            self.table = Table(self.seats, catan_map=self.map, nego=self.nego)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
     # ---- 参加者の操作
@@ -205,6 +207,8 @@ class Room:
         elif what == "withdraw":
             t.withdraw(seat, t.find(body["id"]))
         elif what == "hold":
+            if not t.nego:
+                raise ValueError("この対局は交渉なしです")
             self.hold = (seat, time.monotonic() + HOLD_SECONDS) if body.get("on") else None
         else:
             raise ValueError("分からない操作です")
@@ -223,7 +227,7 @@ class Room:
     # ---- 画面に送る内容
     def view(self, token, host):
         me = self.seat_of(token)
-        base = {"version": self.version, "host": host, "me": me, "pace": self.pace}
+        base = {"version": self.version, "host": host, "me": me, "pace": self.pace, "nego": self.nego}
         base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
             base.update(urls=self.urls, frame=frame_view())

@@ -159,8 +159,8 @@ class Table:
     MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
     MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
 
-    def __init__(self, seats, title="交渉ありの対戦", keep_log=True, seed=None, game_players=None, catan_map=None):
-        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム"""
+    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True):
+        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
@@ -171,6 +171,7 @@ class Table:
         self.state = self.game.state
         self.n = len(seats)
         self.seats = [by_color[c] for c in self.state.colors]
+        self.nego = nego
         self.offers = []  # このターンの提案（古い順）
         self.next_id = 1
         self.made = 0  # このターンにAIが提案した回数
@@ -180,7 +181,7 @@ class Table:
         self.log = None
         if keep_log:
             names = {c: s["name"] for c, s in by_color.items()}
-            self.log = TableLog(self.game, names, title)
+            self.log = TableLog(self.game, names, title or ("交渉ありの対戦" if nego else "交渉なしの対戦"))
 
     # ---- いまの状況
     @property
@@ -208,7 +209,8 @@ class Table:
 
     def can_trade(self):
         return (
-            self.winner is None
+            self.nego
+            and self.winner is None
             and self.state.current_prompt == ActionPrompt.PLAY_TURN
             and self.state.player_state[f"P{self.turn}_HAS_ROLLED"]
             and not self.state.is_road_building
@@ -250,6 +252,8 @@ class Table:
     # ---- 交渉の操作
     def propose(self, frm, to, give, get, parent=None):
         give, get, to = tuple(give), tuple(get), sorted(set(to))
+        if not self.nego:
+            raise ValueError("この対局は交渉なしです")
         if not self.can_trade():
             raise ValueError("いまは交渉できません（サイコロを振ったあとにできます）")
         if not to or frm in to or any(not 0 <= q < self.n for q in to):
