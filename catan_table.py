@@ -159,8 +159,8 @@ class Table:
     MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
     MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
 
-    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True):
-        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし"""
+    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False):
+        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
@@ -171,7 +171,7 @@ class Table:
         self.state = self.game.state
         self.n = len(seats)
         self.seats = [by_color[c] for c in self.state.colors]
-        self.nego = nego
+        self.nego, self.open_hands = nego, open_hands
         self.offers = []  # このターンの提案（古い順）
         self.next_id = 1
         self.made = 0  # このターンにAIが提案した回数
@@ -181,7 +181,7 @@ class Table:
         self.log = None
         if keep_log:
             names = {c: s["name"] for c, s in by_color.items()}
-            self.log = TableLog(self.game, names, title or ("交渉ありの対戦" if nego else "交渉なしの対戦"))
+            self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}の対戦")
 
     # ---- いまの状況
     @property

@@ -170,6 +170,10 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
 .rail .pl .vp{font-size:16px}
 .rail .pl .st{grid-column:1/4;font-size:11.5px;gap:0 6px}
 .rail .backs span{width:3.5px}
+/* 見えている手札。1人1行に収まるように、枚数が多いときは1枚ずつを細くする */
+.rail .pl .st>span:has(>.chips){flex:0 0 100%;min-width:0}
+.rail .pl .chips{display:flex;flex-wrap:nowrap;gap:1px;padding:1px}
+.rail .pl .chip{flex:0 1 18px;min-width:0;width:auto;height:20px;font-size:11px;overflow:hidden;border-width:0}
 .rail .pl .you{display:none}
 .rail .pl .link{min-height:24px;padding:0;font-size:12px}
 .rail .gear{margin:auto auto 0}
@@ -285,8 +289,8 @@ const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
 const drop=new Set();let dropping=false; // 捨てるために選んだカード（'資源:何枚目'）と、捨てている途中か
-let form={people:1,size:4,pace:'normal',board:'random',nego:'on',theme:'',name:''};
-try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on'}catch{}
+let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',theme:'',name:''};
+try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on';form.open=localStorage.getItem('catan-open')==='on'?'on':'off'}catch{}
 
 /* ---------- 通信 ---------- */
 async function post(path,body){
@@ -872,7 +876,7 @@ function lobby(){
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
   const themeField=S.themes?.length?`<div class="field"><label>タイルのテーマ</label>${themePicker()}</div>`:'';
   if(waiting){
-    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}</p>`}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
+    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
     if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">ほかの人は、同じWi-Fiにつないだ端末でこのアドレスを開いてください。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
     else if(S.host)h+='<p style="margin-top:10px">ほかの端末から参加するには、PowerShellで Ctrl+C を押し、<b>--lan</b> を付けて起動し直してください。</p>';
     h+='</div>';
@@ -883,7 +887,7 @@ function lobby(){
   if(!S.host)return h+'<div class="panel"><p>対局の準備ができるのを待っています。</p></div></div>';
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div>${waiting?'':themeField}<div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div>${waiting?'':themeField}<div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -896,7 +900,7 @@ function render(){
   document.querySelectorAll('[data-scroll]').forEach(e=>{tops[e.dataset.scroll]=e.scrollTop});
   if(S.nego===false&&ui.side==='nego')ui.side=null; // 前の対局で開いたままだった交渉のタブ
   if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
-  else root.innerHTML=`<main class="game ${ui.side?'open':''}"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span>発展カードの山 ${S.deck}</span>${S.nego===false?'<br> <span>交渉なしの対局</span>':''}</div></div>${ui.side?side():notices()}<nav class="rail" aria-label="得点とタブ">${rail()}</nav>${actions()}${useSpot()}</main>`;
+  else root.innerHTML=`<main class="game ${ui.side?'open':''}"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span>発展カードの山 ${S.deck}</span>${S.nego===false?'<br> <span>交渉なしの対局</span>':''}${S.open?'<br> <span>手札公開の対局</span>':''}</div></div>${ui.side?side():notices()}<nav class="rail" aria-label="得点とタブ">${rail()}</nav>${actions()}${useSpot()}</main>`;
   placeFeed();placeUse();placeTile();startSlide(before);runSlide();
   document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open)box.innerHTML=settings();
@@ -956,9 +960,9 @@ document.addEventListener('click',async ev=>{
     case'again':case'reset':
       if(k==='again'&&S.phase!=='over'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと、この対局をやめます';return}
       resetting=true;break;
-    case'f':form[a[0]]=['pace','board','nego'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(a[0]==='nego')try{localStorage.setItem('catan-nego',form.nego)}catch{}break;
+    case'f':form[a[0]]=['pace','board','nego','open'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(a[0]==='nego'||a[0]==='open')try{localStorage.setItem('catan-'+a[0],form[a[0]])}catch{}break;
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
-      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',open:form.open==='on',...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
     case'side':openSide(ui.side===a[0]?null:a[0]);break;
     case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;

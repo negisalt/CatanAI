@@ -123,6 +123,7 @@ class Room:
         self.map = None  # 自分で作った盤（None ならランダム）
         self.pace = "normal"
         self.nego = True  # 交渉ありで遊ぶか
+        self.open_hands = False  # 全員の資源カードが見える対局か
         self.hold = None  # (席, いつまで)
         self.urls = []
 
@@ -159,6 +160,7 @@ class Room:
             mine.update(name=clean_name(body.get("name"), seats), token=token)
         self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
         self.nego = body.get("nego") is not False
+        self.open_hands = body.get("open") is True
         self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
         self.start_if_ready()
         self.changed()
@@ -179,7 +181,7 @@ class Room:
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
-            self.table = Table(self.seats, catan_map=self.map, nego=self.nego)
+            self.table = Table(self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
     # ---- 参加者の操作
@@ -228,6 +230,7 @@ class Room:
     def view(self, token, host):
         me = self.seat_of(token)
         base = {"version": self.version, "host": host, "me": me, "pace": self.pace, "nego": self.nego}
+        base["open"] = self.open_hands
         base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
             base.update(urls=self.urls, frame=frame_view())
@@ -284,10 +287,10 @@ def ints(values, size=None):
     return values
 
 
-def hide(event, me):
-    """ほかの人に見えないこと（奪ったカードの種類、引いた発展カード、手札）を消す"""
+def hide(event, me, open_hands=False):
+    """ほかの人に見えないこと（奪ったカードの種類、引いた発展カード、手札）を消す。手札公開なら、奪ったカードは残す"""
     e = {k: v for k, v in event.items() if k != "at"}
-    if e["type"] == "robber" and me not in (e["actor"], e["victim"]):
+    if e["type"] == "robber" and not open_hands and me not in (e["actor"], e["victim"]):
         e.pop("res", None)
     if e["type"] == "buy_dev" and me != e["actor"]:
         e.pop("card", None)
@@ -322,6 +325,8 @@ def table_view(t, me, hold):
         }  # fmt: skip
         if over or watching or i == me:
             p.update(hand=t.hand(i), dev=devs, vp=ps[f"P{i}_ACTUAL_VICTORY_POINTS"])
+        elif t.open_hands:
+            p.update(hand=t.hand(i))  # 発展カードと、勝利点カードの点は隠したまま
         players.append(p)
     index = state.color_to_index
     geo = t.log.geo
@@ -372,7 +377,7 @@ def table_view(t, me, hold):
         "free": state.free_roads_available,
         "offers": offers,
         "hold": hold[0] if hold else None,
-        "events": [hide(e, None if watching else me) if not (over or watching) else
+        "events": [hide(e, None if watching else me, t.open_hands) if not (over or watching) else
                    {k: v for k, v in e.items() if k not in ("at", "set")} for e in data["events"][-60:]],
         "eventCount": len(data["events"]),
         "turnNumber": t.log.turn,
