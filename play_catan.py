@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "catan"))
 
 from catan_engine import RESOURCES, ActionPrompt, ActionType
 

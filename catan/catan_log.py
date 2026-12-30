@@ -28,7 +28,7 @@ else:
 
     SimulationAccumulator = object
 
-LOG_DIR = Path(__file__).resolve().parent / "logs"
+LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 COLORS = {
     "RED": ("赤", "#d93a2b"),
     "BLUE": ("青", "#2a64c9"),

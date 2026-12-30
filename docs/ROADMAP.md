@@ -15,7 +15,7 @@
   ```powershell
   C:\Unity_project\catanatron\venv\Scripts\activate
   cd C:\Unity_project\CatanAI
-  $env:PYTHONPATH = "C:\Unity_project\CatanAI"
+  $env:PYTHONPATH = "C:\Unity_project\CatanAI\catan"
   catanatron-play --bot mybot --players NegiBot,R,R,R --num 300
   ```
 

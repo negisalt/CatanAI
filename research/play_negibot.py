@@ -1,12 +1,12 @@
 """ブラウザで NegiBot2 と対戦するためのプログラム
 
 使い方（venvを有効にしてから）:
-    python play_negibot.py
+    python research/play_negibot.py
 自動で開くページ（http://localhost:5001）で遊ぶ。終わるときは Ctrl+C。
 
 対局の記録は logs フォルダに「カタン対局記録」と同じ形式のJSONで自動保存される。
 記録に残す自分の名前は、次のように変えられる:
-    python play_negibot.py --name ねぎ塩
+    python research/play_negibot.py --name ねぎ塩
 
 このPCの中だけで動く。止めると、途中の対局の続きはできない（記録は残る）。
 画面は Catanatron (https://github.com/bcollazo/catanatron, GPL-3.0) のものを少し直して使っている。
@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "catan"))
 
 from catanatron import ActionType, Color, Game, Player
 from catanatron.models.map import build_map

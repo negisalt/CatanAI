@@ -84,6 +84,23 @@ py play_catan.py
 | `ポート5002が使えません` と出る | 前に起動した PowerShell の画面が残っていないか確かめ、`Ctrl` + `C` で終わらせる |
 | 画面が古いまま | ブラウザで `Ctrl` + `F5` を押す |
 
+## フォルダの中身
+
+遊ぶときに使うのは、一番上にあるファイルだけです。
+
+| 名前 | 中身 |
+|---|---|
+| `start_host.bat` | ダブルクリックで始めるためのファイル |
+| `play_catan.py` | 対局のサーバー |
+| `catan_table.html` | 対局の画面。離れた場所の人に送るのもこれ |
+| `Resources` | タイルの絵 |
+| `logs` | 対局の記録（遊ぶと自動でできる） |
+| `catan` | ルールの処理とAI |
+| `docs` | ルールの細かい決まり、開発の計画、説明用の画像 |
+| `tests` | 自動テスト |
+| `research` | Catanatron の画面で AI と対戦する、前のプログラム |
+| `archive` | 前に配った ZIP |
+
 ## できないこと
 
 - 5〜6人用や、航海者などの拡張版
@@ -91,8 +108,8 @@ py play_catan.py
 
 ## 使っているもの
 
-対局の画面（`play_catan.py`）のルールの処理は、このリポジトリの `catan_engine.py` です。Python に最初から入っているものだけで動きます。ルールの細かい決まりは [rule.md](rule.md) にあります。
+対局の画面（`play_catan.py`）のルールの処理は、このリポジトリの `catan/catan_engine.py` です。Python に最初から入っているものだけで動きます。ルールの細かい決まりは [rule.md](docs/rule.md) にあります。
 
-`negibot_ui` フォルダの画面は、[Catanatron](https://github.com/bcollazo/catanatron)（GPL-3.0）のものを少し直したものです。それを使う `play_negibot.py` と、AIどうしを戦わせる研究用の道具にだけ、Catanatron が必要です（`py -m pip install -r requirements.txt`）。
+`research/negibot_ui` フォルダの画面は、[Catanatron](https://github.com/bcollazo/catanatron)（GPL-3.0）のものを少し直したものです。それを使う `research/play_negibot.py` と、AIどうしを戦わせる研究用の道具にだけ、Catanatron が必要です（`py -m pip install -r requirements.txt`）。
 
 これは個人が作った非公式のもので、「カタン」の権利者とは関係ありません。
