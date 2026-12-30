@@ -65,11 +65,11 @@ py play_catan.py
 
 `Resources` フォルダの中に好きな名前のフォルダを作り、次の名前で画像を入れると、テーマとして選べるようになります。
 
-| 木 | 土 | 羊 | 麦 | 鉄 | 砂漠 |
+| 森（木） | 丘（土） | 牧草地（羊） | 畑（麦） | 山（鉄） | 砂漠 |
 |---|---|---|---|---|---|
-| `wood.png` | `brick.png` | `sheep.png` | `wheat.png` | `ore.png` | `desert.png` |
+| `forests.png` | `hills.png` | `pastures.png` | `fields.png` | `mountains.png` | `desert.png` |
 
-画像は jpg や webp でも使えます。
+画像は jpg や webp でも使えます。前の名前（`wood.png` など）で作ったテーマも、そのまま使えます。
 
 ### 対局の記録
 

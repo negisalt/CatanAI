@@ -11,7 +11,7 @@
 止めると、途中の対局の続きはできない（記録は残る）。
 
 タイルの画像のテーマ: Resources フォルダの中に、テーマごとのフォルダを作って画像を入れる。
-    Resources/（テーマの名前）/wood.png brick.png sheep.png wheat.png ore.png desert.png
+    Resources/（テーマの名前）/forests.png hills.png pastures.png fields.png mountains.png desert.png
 """
 
 import ipaddress
@@ -38,7 +38,8 @@ from catan_table import FRAME, Table, custom_map
 PORT = 5002
 PAGE = HERE / "catan_table.html"
 THEMES = HERE / "Resources"
-TILE_NAMES = ("wood", "brick", "sheep", "wheat", "ore", "desert")
+# タイルの画像の名前（地形）と、そこで取れる資源
+TERRAINS = {"forests": "wood", "hills": "brick", "pastures": "sheep", "fields": "wheat", "mountains": "ore", "desert": "desert"}
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 R = {r: i for i, r in enumerate(RESOURCES)}
 DEVS = ("KNIGHT", "YEAR_OF_PLENTY", "MONOPOLY", "ROAD_BUILDING", "VICTORY_POINT")
@@ -107,10 +108,10 @@ def find_themes():
     found = {}
     try:
         for folder in sorted(p for p in THEMES.iterdir() if p.is_dir()):
-            files = {
-                p.stem.lower(): p for p in sorted(folder.iterdir())
-                if p.stem.lower() in TILE_NAMES and p.suffix.lower() in IMAGE_TYPES
-            }  # fmt: skip
+            images = {p.stem.lower(): p for p in sorted(folder.iterdir()) if p.suffix.lower() in IMAGE_TYPES}
+            # 単数形（forest.png など）や、前の名前（wood.png など）で作ったテーマも使えるようにする
+            files = {r: images.get(t) or images.get(t.removesuffix("s")) or images.get(r) for t, r in TERRAINS.items()}
+            files = {r: p for r, p in files.items() if p}
             if files:
                 found[folder.name] = files
     except OSError:
