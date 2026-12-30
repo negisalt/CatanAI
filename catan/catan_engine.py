@@ -443,7 +443,14 @@ class Board:
 
 
 class State:
-    def __init__(self, players: list[Player], catan_map: CatanMap, rng: random.Random):
+    def __init__(
+        self,
+        players: list[Player],
+        catan_map: CatanMap,
+        rng: random.Random,
+        dev_counts: list[int] | None = None,
+        bank: list[int] | None = None,
+    ):
         self.players = list(players)
         rng.shuffle(self.players)
         self.colors: tuple[Color, ...] = tuple(p.color for p in self.players)
@@ -452,9 +459,11 @@ class State:
         self.buildings_by_color: dict[Color, dict[str, list]] = {
             c: {SETTLEMENT: [], CITY: [], ROAD: []} for c in self.colors
         }
-        self.resource_freqdeck: list[int] = [BANK_INITIAL] * 5
+        self.resource_freqdeck: list[int] = list(bank) if bank is not None else [BANK_INITIAL] * 5
         self.development_listdeck: list[str] = [
-            card for card, count in DEV_COUNTS.items() for _ in range(count)
+            card
+            for card, count in zip(DEV_CARDS, dev_counts if dev_counts is not None else DEV_COUNTS.values())
+            for _ in range(count)
         ]
         rng.shuffle(self.development_listdeck)
 
@@ -509,14 +518,17 @@ class Game:
         vps_to_win: int = 10,
         catan_map: CatanMap | None = None,
         friendly_robber: bool = False,
+        dev_counts: list[int] | None = None,
+        bank: list[int] | None = None,
     ):
+        """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数"""
         self.rng = random.Random(seed)
         self.id = "".join(self.rng.choices(string.ascii_lowercase + string.digits, k=8))
         self.discard_limit = discard_limit
         self.vps_to_win = vps_to_win
         self.friendly_robber = friendly_robber
         cmap = catan_map if catan_map is not None else build_map("BASE", rng=self.rng)
-        self.state = State(players, cmap, self.rng)
+        self.state = State(players, cmap, self.rng, dev_counts, bank)
         for p in self.state.players:
             p.before(self)
         self.playable_actions: list[Action] = self._generate_playable_actions()

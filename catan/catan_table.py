@@ -33,7 +33,6 @@ from catan_log import GameLog, Geometry, bag
 from negibot2 import HandTracker
 from negotiator import NegiTrader, covers, no_better
 
-MAX_CARDS = 19
 FRAME = Geometry(build_map("BASE"))  # タイル・頂点・辺・港の位置と番号（どの盤でも同じ）
 
 
@@ -127,17 +126,21 @@ class Table:
     MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
     MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
 
-    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False):
-        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える"""
+    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False, cards=None):
+        """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える。
+        cards={"dev": 発展カードの枚数, "bank": 銀行の資源の枚数} なら、カードの枚数を標準から変える"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
             (self.AI if s["ai"] else Human)(c) for c, s in by_color.items()
         ]
         kwargs = {} if seed is None else {"seed": seed}
+        if cards:
+            kwargs.update(dev_counts=cards["dev"], bank=cards["bank"])
         self.game = OfficialGame(players, catan_map=catan_map or build_map("BASE"), **kwargs)
         self.state = self.game.state
         self.n = len(seats)
+        self.stock = tuple(self.state.resource_freqdeck)  # 対局に使う資源カードの枚数
         self.seats = [by_color[c] for c in self.state.colors]
         self.nego, self.open_hands = nego, open_hands
         self.thinker = None  # ai_step で考えたAIの席
@@ -150,7 +153,9 @@ class Table:
         self.log = None
         if keep_log:
             names = {c: s["name"] for c, s in by_color.items()}
-            self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}の対戦")
+            self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}{'・カード枚数変更' if cards else ''}の対戦")
+            if cards:
+                self.log.data["cards"] = cards
 
     # ---- いまの状況
     @property
@@ -229,7 +234,7 @@ class Table:
             raise ValueError("交渉の相手が正しくありません")
         if frm != self.turn and to != [self.turn]:
             raise ValueError("手番の人にだけ提案できます")
-        if any(not 0 <= k <= MAX_CARDS for k in give + get):
+        if any(not 0 <= k <= m for part in (give, get) for k, m in zip(part, self.stock)):
             raise ValueError("枚数が正しくありません")
         if not sum(give) or not sum(get):
             raise ValueError("出すカードともらうカードを、1枚以上ずつ選んでください")

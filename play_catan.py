@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "catan"))
 
-from catan_engine import RESOURCES, ActionPrompt, ActionType
+from catan_engine import BANK_INITIAL, DEV_COUNTS, RESOURCES, ActionPrompt, ActionType
 
 from catan_log import COLORS, LOG_DIR
 from catan_table import FRAME, Table, custom_map
@@ -45,6 +45,25 @@ DEVS = ("KNIGHT", "YEAR_OF_PLENTY", "MONOPOLY", "ROAD_BUILDING", "VICTORY_POINT"
 PACE = {"fast": 0.35, "normal": 1.0, "slow": 2.0}
 HOLD_SECONDS = 90
 AI_NAMES = ("ボットA", "ボットB", "ボットC", "ボットD")
+
+
+# カードの枚数（発展カードは DEVS の順、資源は木土羊麦鉄の順）と、変えられる範囲。画面（catan_table.html の CARD_RANGE）と同じにする
+STANDARD_CARDS = {"dev": [DEV_COUNTS[d] for d in DEVS], "bank": [BANK_INITIAL] * 5}
+CARD_RANGE = {"dev": (0, 30), "bank": (10, 40)}
+
+
+def card_counts(cards):
+    """画面から届いたカードの枚数を確かめる。標準と同じなら None"""
+    if cards is None:
+        return None
+    if not isinstance(cards, dict) or set(cards) != set(CARD_RANGE):
+        raise ValueError("カードの枚数が正しくありません")
+    for kind, (low, high) in CARD_RANGE.items():
+        counts = cards[kind]
+        if not isinstance(counts, list) or len(counts) != 5 or any(type(k) is not int or not low <= k <= high for k in counts):
+            name = "発展カード" if kind == "dev" else "資源カード"
+            raise ValueError(f"{name}は、1種類につき{low}〜{high}枚にしてください")
+    return None if cards == STANDARD_CARDS else cards
 
 
 # ============================================================ 行動の名前（"settle:12" など）と Action の対応
@@ -173,6 +192,7 @@ class Room:
         self.pace = "normal"
         self.nego = True  # 交渉ありで遊ぶか
         self.open_hands = False  # 全員の資源カードが見える対局か
+        self.cards = None  # カードの枚数を変えた対局なら、その枚数
         self.hold = None  # (席, いつまで)
         self.clock = None  # 思考時間（対局中だけ）
         self.urls = []
@@ -194,6 +214,7 @@ class Room:
         return None
 
     def new(self, body):
+        cards = card_counts(body.get("cards"))
         kinds = body.get("seats")
         if not isinstance(kinds, list) or not 3 <= len(kinds) <= 4:
             raise ValueError("3人か4人で遊べます")
@@ -216,6 +237,7 @@ class Room:
         self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
         self.nego = body.get("nego") is not False
         self.open_hands = body.get("open") is True
+        self.cards = cards
         self.host_token = token
         self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
         self.start_if_ready()
@@ -261,7 +283,7 @@ class Room:
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
-            self.table = Table(self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands)
+            self.table = Table(self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands, cards=self.cards)
             self.clock = Clock(self.table)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
@@ -319,6 +341,7 @@ class Room:
         me = self.seat_of(token)
         base = {"version": self.version, "host": host, "me": me, "pace": self.pace, "nego": self.nego}
         base["open"] = self.open_hands
+        base["cards"] = self.cards or STANDARD_CARDS
         base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
             base.update(urls=self.urls, frame=frame_view())
