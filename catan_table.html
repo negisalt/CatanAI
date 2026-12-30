@@ -80,6 +80,10 @@ h2{font-size:14px;font-weight:700}
 button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px);border-color:#fff}
 .rc:disabled{opacity:1;filter:grayscale(.75) brightness(.78)}
 .rc.pick{box-shadow:0 0 0 2px var(--glow)}
+/* 捨て札に選んだカードは、少し上に上げる */
+.picking .fan{padding-top:12px;row-gap:14px}
+.picking .rc{transition:transform .12s}
+.picking .rc.up,.picking .rc.up:hover,.picking .rc.up:focus-visible{transform:translateY(-10px);box-shadow:0 0 0 3px var(--go)}
 .backs{display:inline-flex;vertical-align:middle;padding-right:7px}
 .backs span{width:5px;height:15px;position:relative}
 .backs span::before{content:'';position:absolute;left:0;top:0;width:11px;height:15px;border-radius:2px;background:#8a5a2b;border:1px solid #fff;box-shadow:0 0 0 1px #0004}
@@ -280,6 +284,7 @@ try{token=localStorage.getItem('catan-token')}catch{}
 const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
+const drop=new Set();let dropping=false; // 捨てるために選んだカード（'資源:何枚目'）と、捨てている途中か
 let form={people:1,size:4,pace:'normal',board:'random',nego:'on',theme:'',name:''};
 try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on'}catch{}
 
@@ -356,8 +361,9 @@ function saveToken(t){token=t;try{t?localStorage.setItem('catan-token',t):localS
 
 function update(old){
   if(S.phase!=='lobby'){
-    if(S.game!==lastGame){lastGame=S.game;draft=newDraft();mode=sel=card=null;yop=[]}
+    if(S.game!==lastGame){lastGame=S.game;draft=newDraft();mode=sel=card=null;yop=[];drop.clear()}
     if(!S.moves.length){mode=null;sel=null;card=null;yop=[]}
+    if(S.phase!=='discard'||S.actor!==S.me)drop.clear();
     collectNotes(old);
     if(!S.canTrade)draft=newDraft();
     draft.give=draft.give.map((k,r)=>Math.min(k,hand()[r]));
@@ -375,7 +381,7 @@ const chips=a=>a.some(Boolean)?`<span class="chips" role="img" aria-label="${cou
 // 資源カード1枚。k があれば押せるカードになる
 const rcard=(r,k,label='',cls='',dis=false)=>{const face=`<i>${RN[r]}</i><u aria-hidden="true">${RI[r]}</u>`;
   return k?`<button class="rc r${r} ${cls}" data-k="${k}" aria-label="${label}"${dis?' disabled':''}>${face}</button>`:`<span class="rc r${r}">${face}</span>`};
-const fan=(a,f,small)=>`<div class="fan ${small?'small':''}" style="--n:${a.reduce((x,y)=>x+Math.max(0,y),0)}"${f?'':` role="img" aria-label="${countText(a)}"`}>${a.map((k,r)=>times(k,()=>`<div class="slot">${f?f(r):rcard(r)}</div>`)).join('')}</div>`;
+const fan=(a,f,small)=>`<div class="fan ${small?'small':''}" style="--n:${a.reduce((x,y)=>x+Math.max(0,y),0)}"${f?'':` role="img" aria-label="${countText(a)}"`}>${a.map((k,r)=>times(k,j=>`<div class="slot">${f?f(r,j):rcard(r)}</div>`)).join('')}</div>`;
 // ほかの人の手札。中身は分からないので、裏向きで枚数だけ並べる
 const backs=k=>k?` <span class="backs" aria-hidden="true">${times(k,()=>'<span></span>')}</span>`:'';
 const bagArr=o=>{const a=zero();for(const k in o||{})a[RK[k]]=o[k];return a};
@@ -502,7 +508,7 @@ function status(){
     return{setup:`${a}が初期配置を選んでいます`,discard:`${a}が捨て札を選んでいます`,robber:`${a}が盗賊を動かしています`}[S.phase]||`${P(S.turn)}の番です`;
   }
   if(S.phase==='setup')return S.moves[0].startsWith('road')?'置いた開拓地につなげる道を選んでください':'開拓地を置く場所を選んでください';
-  if(S.phase==='discard')return`7が出ました。あと${S.discard}枚、捨てるカードを下の手札から選んでください`;
+  if(S.phase==='discard')return`7が出ました。捨てるカードを${S.discard}枚選んで、確定してください`;
   if(S.phase==='robber')return'盗賊を置くタイルを選んでください';
   if(S.phase==='roads')return`無料の道を置いてください（あと${S.free}本）`;
   if(!S.rolled)return'あなたの番です。サイコロを振ってください';
@@ -529,7 +535,9 @@ function actions(){
 function myCards(){
   const me=S.players[S.me],dis=S.phase==='discard'&&S.actor===S.me;
   const total=me.hand.reduce((a,b)=>a+b,0);
-  let h=`<div class="mycards"><div class="res-part">${total?fan(me.hand,dis?r=>rcard(r,'mv:discard:'+r,`${RN[r]}を1枚捨てる`,'pick'):null):'<div class="mut">いま持っているカードはありません</div>'}</div>`;
+  const pick=(r,j)=>{const on=drop.has(r+':'+j);return`<button class="rc r${r} pick ${on?'up':''}" data-k="drop:${r}:${j}" aria-pressed="${on}" aria-label="${RN[r]}を捨てる札に選ぶ">${`<i>${RN[r]}</i><u aria-hidden="true">${RI[r]}</u>`}</button>`};
+  const sure=dis?`<div class="row">${btn('discard','確定して捨てる','go',dropping||drop.size!==S.discard)}<span>選んだカード <b>${drop.size}</b>／${S.discard}枚</span><span class="mut">もう一度押すと戻せます</span></div>`:'';
+  let h=`<div class="mycards"><div class="res-part ${dis?'picking':''}">${sure}${total?fan(me.hand,dis?pick:null):'<div class="mut">いま持っているカードはありません</div>'}</div>`;
   if(me.devs){
     const use=[can('knight'),group('yop').length,group('mono').length,can('roadbuild'),0];
     const face=i=>`<i>${DEV[i]}</i><u aria-hidden="true">${DI[i]}</u>`;
@@ -919,6 +927,12 @@ document.addEventListener('click',async ev=>{
     case'mv':if(rolling||a[0]==='end'&&performance.now()-movedAt<500)return; // 吹き出しの二度押しで、下にある「ターンを終える」を押してしまわないように
       return move(a.join(':'));
     case'mode':if(matchMedia('(max-width:900px)').matches&&ui.side)openSide(null);mode=mode===a[0]?null:a[0];sel=null;break;
+    case'drop':{const c=a.join(':');if(dropping)return;if(!drop.delete(c)){if(drop.size>=S.discard)return;drop.add(c)}break}
+    case'discard':{ // サーバーには1枚ずつ送る。途中で失敗したら、残りをもう一度選んでもらう
+      if(dropping||drop.size!==S.discard)return;
+      const cards=[...drop].map(c=>c.split(':')[0]);dropping=true;drop.clear();
+      for(const r of cards)if(!await act('move',{key:'discard:'+r}))break;
+      dropping=false;break}
     case'unsel':sel=null;break;
     case'card':card=card===n[0]&&cardAt===n[1]?null:n[0];cardAt=n[1];yop=[];break;
     case'yop':yop.push(n[0]);if(yop.length===2){const key='yop:'+[...yop].sort().join(':');if(can(key))return move(key);toast('銀行にその組み合わせがありません');yop=[]}break;
