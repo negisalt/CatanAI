@@ -172,6 +172,7 @@ class Table:
         self.n = len(seats)
         self.seats = [by_color[c] for c in self.state.colors]
         self.nego, self.open_hands = nego, open_hands
+        self.thinker = None  # ai_step で考えたAIの席
         self.offers = []  # このターンの提案（古い順）
         self.next_id = 1
         self.made = 0  # このターンにAIが提案した回数
@@ -391,18 +392,20 @@ class Table:
                         continue
                     if q == self.turn and mine:
                         continue  # 自分の提案への返事がそろってから、まとめて決める
+                    self.thinker = q
                     if act:
                         self.ai_reply(q, o)
                     return "reply"
             if self.is_ai(self.turn) and mine:
                 if any("wait" in o.replies.values() for o in mine):
                     return None  # 人の返事を待つ
+                self.thinker = self.turn
                 if act:
                     self.ai_choose(mine[0])
                 return "choose"
         if not self.is_ai(self.actor):
             return None
-        i = self.actor
+        i = self.thinker = self.actor
         first = self.game.playable_actions[0].action_type if self.game.playable_actions else None
         if act:
             if trading and self.made < self.MAX_OFFERS and self.ai_propose(i):

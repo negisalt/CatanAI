@@ -111,6 +111,55 @@ def theme_view(name, files):
     return {"id": name, "files": urls}
 
 
+# ============================================================ 思考時間
+class Clock:
+    """席ごとの思考時間（秒）。人は操作を待っている時間、AIは実際に計算した時間で、見せるための待ち時間は入れない
+
+    turns は、その席のいちばん新しい自分の番の時間（まだ番がなければ None）。done は、終わった番の時間（番号ごと）"""
+
+    def __init__(self, table):
+        self.total, self.turns = [0.0] * table.n, [None] * table.n
+        self.running, self.turn = [], None  # いま時間が進んでいる席、いまの番（番号, 席）
+        self.done = {}
+        self.at = time.monotonic()
+
+    def times(self):
+        """いままでの分を足した (番の時間, 合計)"""
+        spent, turns, total = time.monotonic() - self.at, list(self.turns), list(self.total)
+        for i in self.running:
+            total[i] += spent
+            if self.turn[1] == i:
+                turns[i] += spent
+        return turns, total
+
+    def add(self, seat, spent):
+        """AIが計算した時間を足す"""
+        self.total[seat] += spent
+        if self.turn[1] == seat:
+            self.turns[seat] += spent
+
+    def update(self, t, hold):
+        """卓が変わるたびに呼ぶ。ここまでの時間を、待たれていた席に付ける"""
+        self.turns, self.total = self.times()
+        self.at = time.monotonic()
+        turn = (t.log.turn, t.turn)
+        if turn != self.turn:
+            if self.turn and self.turn[0]:
+                self.done[self.turn[0]] = round(self.turns[self.turn[1]], 1)
+            self.turn, self.turns[t.turn] = turn, 0.0
+        self.running = waiting_for(t, hold)
+
+
+def waiting_for(t, hold):
+    """操作を待たれている人の席。交渉の返事を待つあいだは、手番の人ではなく返事をする人"""
+    if t.winner is not None:
+        return []
+    if t.is_ai(t.actor) and hold and not t.is_ai(hold[0]):
+        return [hold[0]]  # AIの番に、人が提案を作っている
+    asked = {q for o in t.open_offers() for q, r in o.replies.items() if r == "wait"}
+    return sorted(q for q in asked or {t.actor} if not t.is_ai(q))
+
+
 # ============================================================ 部屋（参加者と卓）
 class Room:
     """画面からの操作はすべて lock を取ってから行う。変化があるたびに version を増やす"""
@@ -125,9 +174,12 @@ class Room:
         self.nego = True  # 交渉ありで遊ぶか
         self.open_hands = False  # 全員の資源カードが見える対局か
         self.hold = None  # (席, いつまで)
+        self.clock = None  # 思考時間（対局中だけ）
         self.urls = []
 
     def changed(self):
+        if self.table:
+            self.clock.update(self.table, self.hold)
         self.version += 1
         self.lock.notify_all()
 
@@ -182,6 +234,7 @@ class Room:
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
             self.table = Table(self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands)
+            self.clock = Clock(self.table)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
     # ---- 参加者の操作
@@ -244,7 +297,13 @@ class Room:
         if self.table is None:
             seats = [{"name": s["name"], "ai": s["ai"], "ready": bool(s["ai"] or s["token"])} for s in self.seats]
             return {**base, "phase": "lobby", "seats": seats}
-        return {**base, **table_view(self.table, me, self.hold)}
+        view = table_view(self.table, me, self.hold)
+        for p, turn, total in zip(view["players"], *self.clock.times()):
+            p["time"] = [None if turn is None else round(turn, 1), round(total, 1)]
+        for e in view["events"]:
+            if e["type"] == "end":
+                e["sec"] = self.clock.done.get(e["turn"])
+        return {**base, **view, "clock": self.clock.running}
 
     # ---- AIを動かす
     def run_bots(self):
@@ -274,7 +333,9 @@ class Room:
             self.lock.wait(left)
             if self.version != version or self.table is not t:
                 return  # 状況が変わったので、最初から見直す
+        start = time.monotonic()
         if t.ai_step():
+            self.clock.add(t.thinker, time.monotonic() - start)
             self.changed()
 
 
