@@ -59,6 +59,7 @@ h2{font-size:14px;font-weight:700}
 @keyframes hop{0%{transform:translateY(-150px);opacity:0}15%{opacity:1}35%{transform:translateY(0)}52%{transform:translateY(-52px)}70%{transform:translateY(0)}82%{transform:translateY(-14px)}94%,to{transform:translateY(0)}}
 @keyframes pop{from{transform:scale(.4)}70%{transform:scale(1.15)}}
 @keyframes hit{0%,40%{opacity:.75}20%,60%{opacity:.2}to{opacity:0}}
+.roll.cut .hop,.roll.cut .cube{animation:none}
 @media (prefers-reduced-motion:reduce){.roll .hop,.cube,.hop+.hop .cube,.roll.done .sum{animation:none}.hit{animation:none;fill-opacity:0}}
 .bankinfo{position:absolute;left:12px;bottom:42px;color:#d5e4df;font-size:12px;line-height:1.6}
 .say{font-size:17px;font-weight:700;flex:1 1 220px}
@@ -323,6 +324,9 @@ async function loop(){
 /* ---------- サイコロの演出 ---------- */
 // サイコロが止まるまで新しい状態を画面に出さない（出目や増えたカードが先に見えないように）
 let rolling=false,hit=null,rollTimers=[];
+let endRoll=()=>{}; // 転がっている途中で打ち切る
+let tumble=true; // 転がす演出を見せるか（設定で切り替える）。見せないときは、出目だけをすぐに出す
+try{tumble=localStorage.getItem('catan-tumble')!=='off'}catch{}
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 const isNewRoll=(a,b)=>!!(a&&!resetting&&b.dice&&a.game===b.game&&(!a.dice||a.turnNumber!==b.turnNumber)&&$('#boardbox'));
 const PIPS={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
@@ -335,14 +339,14 @@ function cube(n,i){
 }
 async function rollDice(d){
   const e=$('#roll'),box=$('#boardbox>svg').getBoundingClientRect(),n=d.dice[0]+d.dice[1];
-  const fast=d.pace==='fast',t=calm.matches?0:fast?550:1000;
+  const fast=d.pace==='fast',t=calm.matches||!tumble?0:fast?550:1000;
   const top=Math.max(box.top,0),bottom=Math.min(box.bottom,innerHeight),seen=bottom-top>220;
   rollTimers.forEach(clearTimeout);rollTimers=[];
   e.style.cssText=`left:${box.left+box.width/2}px;top:${seen?(top+bottom)/2:innerHeight/2}px;--t:${t}ms`;
-  e.className='roll';
+  e.className=tumble?'roll':'roll cut';
   e.innerHTML=`<div class="pair">${d.dice.map(cube).join('')}</div><div class="sum ${n===7?'seven':''}">${n}${n===7?'<small>盗賊が動きます</small>':''}</div>`;
   e.hidden=false;rolling=true;
-  await new Promise(f=>setTimeout(f,t+(t?80:0)));
+  if(t)await new Promise(f=>{endRoll=f;setTimeout(f,t+80)});
   rolling=false;e.classList.add('done');
   hit={n,at:Date.now()};
   const stay=fast?450:1000;
@@ -422,7 +426,7 @@ function themePicker(){
 /* ---------- 設定 ---------- */
 // #root の外の <dialog> なので、対局が進んで画面を描き直しても閉じない
 const gear=()=>`<button class="gear" data-k="settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.6"/>${Array.from({length:8},(_,i)=>`<path stroke-width="3.2" d="M12 5.2V2.2" transform="rotate(${i*45} 12 12)"/>`).join('')}</svg></button>`;
-const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。対局中でも変えられます。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
+const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div><section style="margin-bottom:16px"><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。対局中でも変えられます。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
 
 /* ---------- 盤 ---------- */
 function layout(B){
@@ -946,6 +950,7 @@ document.addEventListener('click',async ev=>{
     case'later':later.add(n[0]);break;
     case'note':notes=notes.filter(x=>x.id!==n[0]);break;
     case'settings':$('#settings').innerHTML=settings();$('#settings').showModal();return;
+    case'tumble':tumble=a[0]==='on';if(!tumble){$('#roll').classList.add('cut');endRoll()}try{localStorage.setItem('catan-tumble',a[0])}catch{}break;
     case'close':$('#settings').close();return;
     case'theme':form.theme=a.join(':');try{localStorage.setItem('catan-theme',form.theme)}catch{}break;
     case'edit':openEditor();break;
