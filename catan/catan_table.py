@@ -12,6 +12,7 @@
 
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import partial
 
 from catan_engine import (
     BASE_MAP_TEMPLATE,
@@ -30,7 +31,7 @@ from catan_engine import (
 
 from catan_log import GameLog, Geometry, bag
 from negibot2 import HandTracker
-from negotiator import NegiTrader, covers
+from negotiator import NegiTrader, covers, no_better
 
 MAX_CARDS = 19
 FRAME = Geometry(build_map("BASE"))  # タイル・頂点・辺・港の位置と番号（どの盤でも同じ）
@@ -143,7 +144,7 @@ class Table:
         self.offers = []  # このターンの提案（古い順）
         self.next_id = 1
         self.made = 0  # このターンにAIが提案した回数
-        self.refused = set()
+        self.given_up = set()  # このターンに、AIが自分で取り下げた提案
         self.dice = None
         self.public = HandTracker(self.game, -1)  # 誰からも見える情報だけの推定（交代用）
         self.log = None
@@ -204,7 +205,7 @@ class Table:
         if action.action_type == ActionType.ROLL:
             self.dice = tuple(record.result)
         if action.action_type == ActionType.END_TURN:
-            self.offers, self.made, self.refused = [], 0, set()
+            self.offers, self.made, self.given_up = [], 0, set()
             self.dice = None
         self.drop_impossible()
         self.write_log(action)
@@ -316,11 +317,17 @@ class Table:
 
     def close(self, offer, status):
         offer.status = status
-        if status in ("rejected", "countered"):
-            self.refused.add((offer.frm, offer.give, offer.get))
         if self.log:
             self.log.update(self.game)
             self.log.write_offer(offer)
+
+    def was_refused(self, frm, q, give, get):
+        """frm の案を q に出しても無駄か。このターンに q が断った（逆提案で返した）案と同じか、
+        q にとってそれより悪い案と、frm が自分で取り下げた案はもう出さない"""
+        return (frm, give, get) in self.given_up or any(
+            o.frm == frm and o.replies.get(q) in ("no", "counter") and no_better(give, get, o.give, o.get)
+            for o in self.offers
+        )
 
     def drop_impossible(self):
         """手札が変わって出せなくなった提案を片づける"""
@@ -385,8 +392,7 @@ class Table:
         bot = self.player(i)
         if not hasattr(bot, "propose") or bot.queue:
             return False
-        refused = {(g, t) for f, g, t in self.refused if f == i}
-        found = bot.propose(self.game, [q for q in range(self.n) if q != i], refused)
+        found = bot.propose(self.game, [q for q in range(self.n) if q != i], partial(self.was_refused, i))
         if not found:
             self.made = self.MAX_OFFERS
             return False
@@ -399,13 +405,13 @@ class Table:
         may = offer.depth < self.MAX_DEPTH
         if self.is_ai(offer.frm) and offer.depth:
             may = False
-        answer = self.player(q).answer(self.game, offer.frm, offer.get, offer.give, may)
+        answer = self.player(q).answer(self.game, offer.frm, offer.get, offer.give, may, partial(self.was_refused, q))
         if answer[0] == "yes":
             self.reply(q, offer, True)
-        elif answer[0] == "counter" and (q, answer[1], answer[2]) not in self.refused:
+        elif answer[0] == "counter":
             self.propose(q, [offer.frm], answer[1], answer[2], offer)
         else:
-            self.reply(q, offer, False, answer[1] if answer[0] == "no" else "pass")
+            self.reply(q, offer, False, answer[1])
 
     def ai_choose(self, offer):
         """返事がそろった自分の提案と、届いている逆提案の中から、いちばん得なものを成立させる"""
@@ -417,7 +423,7 @@ class Table:
         options += [((o, i), o.frm, o.get, o.give) for o in coming]
         best = self.player(i).choose(self.game, options)
         if best is None:
-            self.refused.add((i, offer.give, offer.get))
+            self.given_up.add((i, offer.give, offer.get))
             self.close(offer, "withdrawn")
             return  # 届いている提案には、このあと1つずつ返事をする
         picked, partner = best

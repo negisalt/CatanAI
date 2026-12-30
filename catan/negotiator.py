@@ -46,6 +46,15 @@ def covers(hand, cost):
     return all(h >= c for h, c in zip(hand, cost))
 
 
+def no_better(give, get, old_give, old_get):
+    """もらう側から見て、(give, get) が前の案 (old_give, old_get) と同じか、それより悪い条件か"""
+    return covers(old_give, give) and covers(get, old_get)
+
+
+def never(q, give, get):
+    return False
+
+
 def whole_hand(est, total):
     """推定（小数）を、合計が total になる整数の手札に直す"""
     hand = [int(x + 1e-6) for x in est]
@@ -156,9 +165,9 @@ class NegiTrader(NegiBot2):
     def appraise(self, game):
         return Appraiser(self, game)
 
-    def answer(self, game, partner, give, get, may_counter=True):
+    def answer(self, game, partner, give, get, may_counter=True, refused=never):
         """partner から「give を出して get をもらう」交換（自分から見た向き）を持ちかけられたときの返事。
-        ("yes", 得) / ("no", 理由) / ("counter", give, get)"""
+        ("yes", 得) / ("no", 理由) / ("counter", give, get)。refused は propose と同じ"""
         ap = self.appraise(game)
         if ap.vp[partner] >= LEADER:
             return ("no", "leader")
@@ -168,12 +177,12 @@ class NegiTrader(NegiBot2):
             if mine > self.ACCEPT:
                 return ("yes", mine)
         if may_counter and payable:
-            better = self.counter(ap, partner, give, get)
+            better = self.counter(ap, partner, give, get, refused)
             if better:
                 return ("counter", *better)
         return ("no", "pass")
 
-    def counter(self, ap, partner, give, get):
+    def counter(self, ap, partner, give, get, refused=never):
         """相手のほしいカード（give）はなるべくそのままで、もらうカードを変えた案を探す"""
         gives = {give}
         if sum(give) > 1:
@@ -184,6 +193,8 @@ class NegiTrader(NegiBot2):
             for want in wants:
                 if any(a and b for a, b in zip(g, want)) or (g, want) == (give, get):
                     continue
+                if refused(partner, g, want):
+                    continue
                 if sum(want) > sum(g) + 1 or ap.has(partner, want) < 0.6:
                     continue
                 mine, theirs = ap.deal(partner, g, want)
@@ -192,8 +203,9 @@ class NegiTrader(NegiBot2):
                     best, best_score = (g, want), (mine - 1) * chance
         return best
 
-    def propose(self, game, partners, refused=()):
-        """自分の番に持ちかける交換を選ぶ。(give, get, 相手のリスト) か None"""
+    def propose(self, game, partners, refused=never):
+        """自分の番に持ちかける交換を選ぶ。(give, get, 相手のリスト) か None。
+        refused(相手, give, get) が True の案は、その相手には出さない"""
         ap = self.appraise(game)
         partners = [q for q in partners if ap.vp[q] < LEADER and ap.view.total[q] > 0]
         if not partners or ap.base >= 1.0:
@@ -208,9 +220,9 @@ class NegiTrader(NegiBot2):
         for give in gives:
             for r in range(5):
                 get = unit(r)
-                if give[r] or (give, get) in refused:
+                if give[r]:
                     continue
-                able = [q for q in partners if ap.has(q, get) > 0.3]
+                able = [q for q in partners if ap.has(q, get) > 0.3 and not refused(q, give, get)]
                 if able:
                     ideas.append((ap.rough(swap(hand, give, get)), give, get, able))
         ideas.sort(key=lambda t: -t[0])
