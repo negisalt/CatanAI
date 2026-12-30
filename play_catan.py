@@ -14,14 +14,17 @@
     Resources/（テーマの名前）/forests.png hills.png pastures.png fields.png mountains.png desert.png
 """
 
+from collections import deque
 import ipaddress
 import json
+import os
 import secrets
 import socket
 import sys
 import threading
 import time
 import traceback
+import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,7 +48,16 @@ R = {r: i for i, r in enumerate(RESOURCES)}
 DEVS = ("KNIGHT", "YEAR_OF_PLENTY", "MONOPOLY", "ROAD_BUILDING", "VICTORY_POINT")
 PACE = {"fast": 0.35, "normal": 1.0, "slow": 2.0}
 HOLD_SECONDS = 90
+MAX_HOLDS_PER_TURN = 2
+MAX_BODY_BYTES = 65536
+MAX_THEME_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_CONNECTIONS = 64
+MAX_POLLERS = 32
+MAX_POLLERS_PER_IP = 6
+SOCKET_TIMEOUT = 30
 AI_NAMES = ("ボットA", "ボットB", "ボットC", "ボットD")
+_FORBIDDEN_PEER_IDS = frozenset({"__proto__", "constructor", "prototype", "toString", "valueOf"})
+_is_junction = getattr(os.path, "isjunction", lambda _path: False)
 
 
 # カードの枚数（発展カードは DEVS の順、資源は木土羊麦鉄の順）と、変えられる範囲。画面（catan_table.html の CARD_RANGE）と同じにする
@@ -107,8 +119,29 @@ def find_themes():
     """Resources の中の、タイルの画像が入ったフォルダを探す。{名前: {資源: 画像のファイル}}"""
     found = {}
     try:
-        for folder in sorted(p for p in THEMES.iterdir() if p.is_dir()):
-            images = {p.stem.lower(): p for p in sorted(folder.iterdir()) if p.suffix.lower() in IMAGE_TYPES}
+        root = THEMES.resolve()
+        if THEMES.is_symlink() or _is_junction(THEMES) or not THEMES.is_dir():
+            return found
+        for folder in sorted(THEMES.iterdir()):
+            if folder.is_symlink() or _is_junction(folder) or not folder.is_dir():
+                continue
+            try:
+                if not folder.resolve().is_relative_to(root):
+                    continue
+            except OSError:
+                continue
+            images = {}
+            for p in sorted(folder.iterdir()):
+                if p.suffix.lower() not in IMAGE_TYPES:
+                    continue
+                if p.is_symlink() or _is_junction(p) or not p.is_file():
+                    continue
+                try:
+                    if not p.resolve().is_relative_to(root) or p.stat().st_size > MAX_THEME_IMAGE_BYTES:
+                        continue
+                except OSError:
+                    continue
+                images[p.stem.lower()] = p
             # 単数形（forest.png など）や、前の名前（wood.png など）で作ったテーマも使えるようにする
             files = {r: images.get(t) or images.get(t.removesuffix("s")) or images.get(r) for t, r in TERRAINS.items()}
             files = {r: p for r, p in files.items() if p}
@@ -195,12 +228,25 @@ class Room:
         self.open_hands = False  # 全員の資源カードが見える対局か
         self.cards = None  # カードの枚数を変えた対局なら、その枚数
         self.hold = None  # (席, いつまで)
+        self.hold_uses = {}  # (ターン番号, 手番席, 席) -> 回数
         self.clock = None  # 思考時間（対局中だけ）
         self.urls = []
 
     def changed(self):
         if self.table:
-            self.clock.update(self.table, self.hold)
+            t = self.table
+            if self.hold and (
+                t.winner is not None
+                or t.state.is_initial_build_phase
+                or not t.is_ai(t.turn)
+                or self.hold[0] == t.turn
+                or time.monotonic() > self.hold[1]
+            ):
+                self.hold = None
+            turn_key = (t.log.turn if t.log else 0, t.turn)
+            if self.hold_uses:
+                self.hold_uses = {k: v for k, v in self.hold_uses.items() if k[:2] == turn_key}
+            self.clock.update(t, self.hold)
         self.version += 1
         self.lock.notify_all()
 
@@ -217,11 +263,20 @@ class Room:
     def new(self, body):
         cards = card_counts(body.get("cards"))
         kinds = body.get("seats")
-        if not isinstance(kinds, list) or not 3 <= len(kinds) <= 4:
+        if not isinstance(kinds, list) or not 3 <= len(kinds) <= 4 or not all(k in ("human", "ai") for k in kinds):
             raise ValueError("3人か4人で遊べます")
         board = body.get("board")
         if board is not None and not isinstance(board, dict):
             raise ValueError("盤の配置が正しくありません")
+        pace = body.get("pace")
+        if pace is not None and pace not in PACE:
+            raise ValueError("AIの速さが正しくありません")
+        nego_raw = body.get("nego")
+        if nego_raw is not None and type(nego_raw) is not bool:
+            raise ValueError("操作の内容が正しくありません")
+        open_raw = body.get("open")
+        if open_raw is not None and type(open_raw) is not bool:
+            raise ValueError("操作の内容が正しくありません")
         catan_map = custom_map(board.get("tiles"), board.get("ports")) if board is not None else None
         seats, bots = [], 0
         for kind in kinds:
@@ -235,12 +290,12 @@ class Room:
         if mine:
             token = secrets.token_urlsafe(16)
             mine.update(name=clean_name(body.get("name"), seats), token=token)
-        self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
-        self.nego = body.get("nego") is not False
-        self.open_hands = body.get("open") is True
+        self.pace = pace if pace in PACE else "normal"
+        self.nego = nego_raw is not False
+        self.open_hands = open_raw is True
         self.cards = cards
         self.host_token = token
-        self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
+        self.table, self.seats, self.hold, self.hold_uses, self.map = None, seats, None, {}, catan_map
         self.start_if_ready()
         self.changed()
         return {"token": token}
@@ -276,10 +331,12 @@ class Room:
             raise ValueError("トークンの指定が正しくありません")
         views = {}
         for pid, tok in tokens.items():
+            if not isinstance(pid, str) or not 1 <= len(pid) <= 64 or pid in _FORBIDDEN_PEER_IDS:
+                raise ValueError("トークンの指定が正しくありません")
             safe_tok = tok if isinstance(tok, str) and 0 < len(tok) <= 128 else None
             if safe_tok and self.host_token and secrets.compare_digest(self.host_token, safe_tok):
                 safe_tok = None
-            views[str(pid)[:64]] = self.view(safe_tok, host=False)
+            views[pid] = self.view(safe_tok, host=False)
         return {"version": self.version, "views": views}
 
     def start_if_ready(self):
@@ -297,32 +354,60 @@ class Room:
         if what == "move":
             if seat != t.actor:
                 raise ValueError("いまはあなたの番ではありません")
-            action = moves(t).get(body.get("key"))
+            key = body.get("key")
+            if not isinstance(key, str) or len(key) > 32:
+                raise ValueError("いまはできない行動です")
+            action = moves(t).get(key)
             if action is None:
                 raise ValueError("いまはできない行動です")
             t.play(action)
         elif what == "offer":
-            parent = t.find(body["parent"]) if body.get("parent") else None
-            t.propose(seat, ints(body["to"]), ints(body["give"], 5), ints(body["get"], 5), parent)
-            self.hold = None
+            parent_id = body.get("parent")
+            parent = t.find(strict_int(parent_id, "この提案は、もう終わっています")) if parent_id is not None else None
+            t.propose(seat, ints(body["to"], max_len=4), ints(body["give"], 5), ints(body["get"], 5), parent)
+            if self.hold and self.hold[0] == seat:
+                self.hold = None
         elif what == "reply":
-            t.reply(seat, t.find(body["id"]), bool(body["yes"]), "human")
-            self.hold = None
+            offer = t.find(strict_int(body["id"], "この提案は、もう終わっています"))
+            t.reply(seat, offer, strict_bool(body["yes"]), "human")
+            if self.hold and self.hold[0] == seat:
+                self.hold = None
         elif what == "confirm":
-            t.confirm(seat, t.find(body["id"]), int(body["partner"]))
+            offer = t.find(strict_int(body["id"], "この提案は、もう終わっています"))
+            t.confirm(seat, offer, strict_int(body["partner"], "その相手とは成立させられません"))
         elif what == "withdraw":
-            t.withdraw(seat, t.find(body["id"]))
+            offer = t.find(strict_int(body["id"], "この提案は、もう終わっています"))
+            t.withdraw(seat, offer)
         elif what == "hold":
             if not t.nego:
                 raise ValueError("この対局は交渉なしです")
-            self.hold = (seat, time.monotonic() + HOLD_SECONDS) if body.get("on") else None
+            on = strict_bool(body.get("on"))
+            if t.winner is not None or t.state.is_initial_build_phase or not t.is_ai(t.turn) or seat == t.turn:
+                raise ValueError("いまは待ったできません")
+            now = time.monotonic()
+            if self.hold and now > self.hold[1]:
+                self.hold = None
+            if on:
+                if self.hold is not None:
+                    if self.hold[0] != seat:
+                        raise ValueError("ほかの人が交渉を考えています")
+                else:
+                    use_key = (t.log.turn if t.log else 0, t.turn, seat)
+                    if self.hold_uses.get(use_key, 0) >= MAX_HOLDS_PER_TURN:
+                        raise ValueError("このターンの待った回数が上限に達しました")
+                    self.hold_uses[use_key] = self.hold_uses.get(use_key, 0) + 1
+                    self.hold = (seat, now + HOLD_SECONDS)
+            else:
+                if self.hold is not None and self.hold[0] != seat:
+                    raise ValueError("ほかの人の待ったは解除できません")
+                self.hold = None
         else:
             raise ValueError("分からない操作です")
         self.changed()
 
     def replace(self, i):
         t = self.table
-        if t is None or not 0 <= i < t.n or t.is_ai(i):
+        if type(i) is not int or t is None or not 0 <= i < t.n or t.is_ai(i):
             raise ValueError("AIに代われる席ではありません")
         t.replace_with_ai(i, f"{t.seats[i]['name']}（AI）")
         t.seats[i]["token"] = None
@@ -359,13 +444,16 @@ class Room:
 
     # ---- AIを動かす
     def run_bots(self):
+        errors = 0
         while True:
             with self.lock:
                 try:
                     self.bot_turn()
+                    errors = 0
                 except Exception:
+                    errors += 1
                     traceback.print_exc()
-                    self.lock.wait(3)
+                    self.lock.wait(min(30.0, 2.0 ** min(errors, 5)))
 
     def bot_turn(self):
         t = self.table
@@ -391,16 +479,31 @@ class Room:
             self.changed()
 
 
+def strict_int(value, message="操作の内容が正しくありません"):
+    if type(value) is not int:
+        raise ValueError(message)
+    return value
+
+
+def strict_bool(value, message="操作の内容が正しくありません"):
+    if type(value) is not bool:
+        raise ValueError(message)
+    return value
+
+
 def clean_name(name, seats):
-    name = " ".join(str(name or "").split())[:12] or "プレイヤー"
+    if name is not None and not isinstance(name, str):
+        raise ValueError("名前の指定が正しくありません")
+    cleaned = "".join(ch for ch in (name or "") if unicodedata.category(ch) not in ("Cc", "Cf"))
+    name = " ".join(cleaned.split())[:12] or "プレイヤー"
     used = {s["name"] for s in seats}
     if name not in used:
         return name
     return next(f"{name}{k}" for k in range(2, 9) if f"{name}{k}" not in used)
 
 
-def ints(values, size=None):
-    if not isinstance(values, list) or (size and len(values) != size):
+def ints(values, size=None, max_len=None):
+    if not isinstance(values, list) or (size is not None and len(values) != size) or (max_len is not None and len(values) > max_len):
         raise ValueError("枚数が正しくありません")
     if any(type(v) is not int for v in values):
         raise ValueError("枚数が正しくありません")
@@ -510,8 +613,116 @@ def table_view(t, me, hold):
 ROOM = Room()
 
 
+class RateLimiter:
+    """IPごとの簡易レート制限（スライドウィンドウ）"""
+
+    def __init__(self, max_clients=512):
+        self.lock = threading.Lock()
+        self.buckets = {}
+        self.max_clients = max_clients
+
+    def allow(self, key, limit, window):
+        now = time.monotonic()
+        with self.lock:
+            if len(self.buckets) >= self.max_clients and key not in self.buckets:
+                stale = [k for k, q in self.buckets.items() if not q or now - q[-1] > 60]
+                for k in stale:
+                    del self.buckets[k]
+                if len(self.buckets) >= self.max_clients:
+                    del self.buckets[next(iter(self.buckets))]
+            q = self.buckets.setdefault(key, deque())
+            cutoff = now - window
+            while q and q[0] < cutoff:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            return True
+
+
+class PollerGuard:
+    """同時ロングポーリング数の上限管理"""
+
+    def __init__(self, total_limit=MAX_POLLERS, per_ip_limit=MAX_POLLERS_PER_IP):
+        self.lock = threading.Lock()
+        self.total = 0
+        self.per_ip = {}
+        self.total_limit = total_limit
+        self.per_ip_limit = per_ip_limit
+
+    def acquire(self, ip):
+        with self.lock:
+            if self.total >= self.total_limit or self.per_ip.get(ip, 0) >= self.per_ip_limit:
+                return False
+            self.total += 1
+            self.per_ip[ip] = self.per_ip.get(ip, 0) + 1
+            return True
+
+    def release(self, ip):
+        with self.lock:
+            self.total = max(0, self.total - 1)
+            left = self.per_ip.get(ip, 0) - 1
+            if left <= 0:
+                self.per_ip.pop(ip, None)
+            else:
+                self.per_ip[ip] = left
+
+
+RATE_LIMITER = RateLimiter()
+POLLER_GUARD = PollerGuard()
+
+
+def parse_host_header(raw):
+    """Host ヘッダを検証して (正規化ホスト, ポートまたはNone) を返す。不正なら None"""
+    if not isinstance(raw, str):
+        return None
+    raw = raw.strip()
+    if not raw or len(raw) > 255 or any(ch.isspace() or ord(ch) < 32 for ch in raw):
+        return None
+    if raw.startswith("["):
+        end = raw.find("]")
+        if end < 2:
+            return None
+        host = raw[1:end]
+        rest = raw[end + 1 :]
+        port = None
+        if rest:
+            if not rest.startswith(":"):
+                return None
+            port_s = rest[1:]
+            if not port_s.isdigit() or port_s.startswith("0") or not 1 <= int(port_s) <= 65535:
+                return None
+            port = int(port_s)
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            return None
+        if ip.version != 6:
+            return None
+        return (f"[{host.lower()}]", port)
+    if raw.count(":") > 1:
+        return None
+    host, sep, port_s = raw.partition(":")
+    port = None
+    if sep:
+        if not port_s.isdigit() or port_s.startswith("0") or not 1 <= int(port_s) <= 65535:
+            return None
+        port = int(port_s)
+    host_l = host.lower()
+    if host_l == "localhost":
+        return ("localhost", port)
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if ip.version != 4:
+        return None
+    return (host, port)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = SOCKET_TIMEOUT
 
     def log_message(self, *args):
         pass
@@ -532,23 +743,33 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def send_image(self, path):
-        data = path.read_bytes()
+        try:
+            if path.is_symlink() or _is_junction(path) or not path.is_file():
+                return self.send({"error": "not found"}, 404)
+            if path.stat().st_size > MAX_THEME_IMAGE_BYTES:
+                return self.send({"error": "not found"}, 404)
+            data = path.read_bytes()
+        except OSError:
+            return self.send({"error": "not found"}, 404)
         self.send_response(200)
         self.send_header("Content-Type", IMAGE_TYPES[path.suffix.lower()])
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "private, max-age=86400")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
     def safely(self, fn):
         try:
             if not self.known_host():
+                self.close_connection = True
                 return self.send({"error": "このアドレスでは開けません"}, 403)
             fn()
-        except ConnectionError:
-            pass
-        except (ValueError, KeyError, TypeError) as error:
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except (ValueError, KeyError, TypeError, RecursionError) as error:
             text = str(error) if type(error) is ValueError else "操作の内容が正しくありません"
             self.send({"error": text}, 400)
         except Exception:
@@ -557,14 +778,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def known_host(self):
         """ほかのサイトがブラウザ経由で操作できないように、IPアドレスか localhost だけ受け付ける"""
-        host = self.headers.get("Host", "").rsplit(":", 1)[0].strip("[]")
-        if host == "localhost":
-            return True
-        try:
-            ipaddress.ip_address(host)
-            return True
-        except ValueError:
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1:
             return False
+        return parse_host_header(hosts[0]) is not None
+
+    def same_origin(self, allow_none_fetch_site=False):
+        """Origin / Referer / Sec-Fetch-Site が同一オリジンか確かめる"""
+        host_raw = (self.headers.get("Host") or "").strip().lower()
+        sfs = self.headers.get("Sec-Fetch-Site")
+        allowed_sfs = ("same-origin", "none") if allow_none_fetch_site else ("same-origin",)
+        if sfs is not None and sfs not in allowed_sfs:
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            parsed = urlparse(origin)
+            if (
+                parsed.scheme.lower() != "http"
+                or parsed.netloc.lower() != host_raw
+                or parsed.path
+                or parsed.params
+                or parsed.query
+                or parsed.fragment
+            ):
+                return False
+        elif not allow_none_fetch_site:
+            ref = self.headers.get("Referer")
+            if ref is not None:
+                parsed = urlparse(ref)
+                if parsed.scheme.lower() != "http" or parsed.netloc.lower() != host_raw:
+                    return False
+        return True
+
+    def req_token(self):
+        tok = self.headers.get("X-Catan-Token")
+        return tok if isinstance(tok, str) and 0 < len(tok) <= 128 else None
 
     def is_host(self):
         return ipaddress.ip_address(self.client_address[0]).is_loopback
@@ -580,9 +828,9 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
             csp = (
-                "default-src 'self'; connect-src 'self' wss: ws:; img-src 'self' blob: data:; "
-                "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-                "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+                "default-src 'self'; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; "
+                "img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
             )
             return self.send(PAGE.read_bytes(), kind="text/html", extra=[("Content-Security-Policy", csp)])
         if url.path.startswith("/theme/"):
@@ -593,48 +841,93 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({"error": "not found"}, 404)
             return self.send_image(path)
         if url.path == "/api/state":
-            since, until = int(query.get("since", 0)), time.monotonic() + 20
-            with ROOM.lock:
-                while ROOM.version == since and (left := until - time.monotonic()) > 0:
-                    ROOM.lock.wait(left)
-                view = ROOM.view(query.get("token"), self.is_host())
-            return self.send(view)
+            if not self.same_origin(allow_none_fetch_site=False):
+                return self.send({"error": "forbidden"}, 403)
+            since_raw = query.get("since", "0")
+            if not isinstance(since_raw, str) or not since_raw.isdigit() or len(since_raw) > 12:
+                raise ValueError("操作の内容が正しくありません")
+            since, until = int(since_raw), time.monotonic() + 20
+            ip = self.client_address[0]
+            if not POLLER_GUARD.acquire(ip):
+                return self.send({"error": "接続が多すぎます。少し待ってください"}, 429)
+            try:
+                tok = self.req_token()
+                with ROOM.lock:
+                    while ROOM.version == since and (left := until - time.monotonic()) > 0:
+                        ROOM.lock.wait(left)
+                    view = ROOM.view(tok, self.is_host())
+                return self.send(view)
+            finally:
+                POLLER_GUARD.release(ip)
         if url.path == "/api/log":
+            if not self.same_origin(allow_none_fetch_site=True):
+                return self.send({"error": "forbidden"}, 403)
+            tok = self.req_token()
             with ROOM.lock:
                 t = ROOM.table
                 if t is None or t.winner is None:
                     raise ValueError("記録は、対局が終わってから保存できます")
+                watching = all(s["ai"] for s in t.seats)
+                if not self.is_host() and not watching and ROOM.seat_of(tok) is None:
+                    return self.send({"error": "この対局の参加者だけ記録を保存できます"}, 403)
                 path = t.log.path
+            try:
+                data = path.read_bytes()
+            except OSError:
+                return self.send({"error": "記録ファイルが見つかりません"}, 404)
             name = f'attachment; filename="{path.name}"'
-            return self.send(path.read_bytes(), extra=[("Content-Disposition", name)])
+            return self.send(data, extra=[("Content-Disposition", name)])
         self.send({"error": "not found"}, 404)
 
     def post(self):
-        raw_len = self.headers.get("Content-Length")
-        size = int(raw_len) if raw_len is not None else 0
-        if size <= 0 or size > 65536:
+        ip = self.client_address[0]
+        path = urlparse(self.path).path
+        limit = 240 if self.is_host() else 60
+        if not RATE_LIMITER.allow(("post", ip), limit, 1.0):
+            self.close_connection = True
+            return self.send({"error": "操作が速すぎます。少し待ってください"}, 429)
+        if path == "/api/join" and not self.is_host() and not RATE_LIMITER.allow(("join", ip), 10, 10.0):
+            self.close_connection = True
+            return self.send({"error": "少し待ってからやり直してください"}, 429)
+        if not self.same_origin(allow_none_fetch_site=False):
+            self.close_connection = True
+            return self.send({"error": "forbidden"}, 403)
+        if self.headers.get("Transfer-Encoding") is not None:
+            self.close_connection = True
+            return self.send({"error": "操作の内容が正しくありません"}, 400)
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self.close_connection = True
+            return self.send({"error": "操作の内容が正しくありません"}, 415)
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) != 1:
+            self.close_connection = True
+            return self.send({"error": "操作の内容が正しくありません"}, 400)
+        raw_len = cl_headers[0].strip()
+        if not raw_len.isdigit() or len(raw_len) > 10:
+            self.close_connection = True
+            return self.send({"error": "操作の内容が正しくありません"}, 400)
+        size = int(raw_len)
+        if size <= 0 or size > MAX_BODY_BYTES:
             self.close_connection = True
             return self.send(
                 {"error": "操作の内容が正しくありません" if size <= 0 else "大きすぎます"},
                 400 if size <= 0 else 413,
             )
         raw = self.rfile.read(size)
-        origin = self.headers.get("Origin")
-        if origin and origin.split("//")[-1] != self.headers.get("Host"):
-            return self.send({"error": "forbidden"}, 403)
-        if self.headers.get("Sec-Fetch-Site") == "cross-site":
-            return self.send({"error": "forbidden"}, 403)
+        if len(raw) != size:
+            self.close_connection = True
+            return self.send({"error": "操作の内容が正しくありません"}, 400)
         body = json.loads(raw)
         if not isinstance(body, dict):
             raise ValueError("操作の内容が正しくありません")
-        path = urlparse(self.path).path
         with ROOM.lock:
             if path in ("/api/new", "/api/replace", "/api/p2p/views") and not self.is_host():
                 raise ValueError("この操作は、サーバーを動かしているPCからだけできます")
             if path == "/api/new":
                 return self.send(ROOM.new(body))
             if path == "/api/replace":
-                ROOM.replace(int(body["seat"]))
+                ROOM.replace(strict_int(body["seat"], "AIに代われる席ではありません"))
                 return self.send({"ok": True})
             if path == "/api/pace":  # 全員に効くので、対局している人か、サーバーを動かしているPCだけ
                 if ROOM.seat_of(body.get("token")) is None and not self.is_host():
@@ -661,11 +954,47 @@ class Server(ThreadingHTTPServer):
     # Windowsでは、使用中のポートを二重に開けてしまうのを防ぐ
     allow_reuse_address = sys.platform != "win32"
 
+    def __init__(self, server_address, RequestHandlerClass, max_connections=MAX_CONNECTIONS):
+        self._conn_sem = threading.BoundedSemaphore(max_connections)
+        super().__init__(server_address, RequestHandlerClass)
+
     def server_bind(self):
         # --lan の有無が違っても、同じポートで2つ目を動かさない
         if sys.platform == "win32":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def process_request(self, request, client_address):
+        if not self._conn_sem.acquire(blocking=False):
+            try:
+                request.settimeout(0.05)
+                try:
+                    request.recv(4096)
+                except OSError:
+                    pass
+                request.settimeout(0.2)
+                body = b'{"error":"server busy"}'
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\n"
+                    b"Content-Type: application/json; charset=utf-8\r\n"
+                    + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode("ascii")
+                    + body
+                )
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._conn_sem.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._conn_sem.release()
 
 
 def lan_urls():
@@ -693,6 +1022,8 @@ def main():
         sys.exit(1)  # start_host.bat の画面を、理由を読めるように開いたままにする
     ROOM.urls = lan_urls() if lan else []
     print(f"{url} を開いてください（終わるときは Ctrl+C）")
+    if lan:
+        print("注意: --lan は暗号化なしの HTTP です。信頼できるプライベートWi-Fiでのみ使用し、インターネットへ公開しないでください")
     for u in ROOM.urls:
         print(f"ほかの人が開くアドレス: {u}")
     print(f"対局の記録の保存先: {LOG_DIR}")

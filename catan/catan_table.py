@@ -42,12 +42,33 @@ def custom_map(tiles, ports):
     tiles: 番号順の [資源, 数字] が19個（砂漠は ["desert", None]）
     ports: {辺の番号: 資源か "any"}。港の場所は決まっていて、種類だけを選べる
     """
+    if not isinstance(tiles, list) or len(tiles) != 19 or not isinstance(ports, dict) or len(ports) != len(FRAME.ports):
+        raise ValueError("盤の配置が正しくありません")
     names = {r.lower(): r for r in RESOURCES}
     base = BASE_MAP_TEMPLATE
     try:
-        kinds = [None if r == "desert" else names[r] for r, _ in tiles]
-        numbers = [n for _, n in tiles]
-        port_kinds = {int(e): None if r == "any" else names[r] for e, r in ports.items()}
+        kinds, numbers = [], []
+        for item in tiles:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                raise ValueError("盤の配置が正しくありません")
+            r, n = item
+            if not isinstance(r, str):
+                raise ValueError("盤の配置が正しくありません")
+            kinds.append(None if r == "desert" else names[r])
+            numbers.append(n)
+        port_kinds = {}
+        for e, r in ports.items():
+            if not isinstance(r, str):
+                raise ValueError("盤の配置が正しくありません")
+            if type(e) is int:
+                edge_id = e
+            elif isinstance(e, str) and e.isdigit() and (e == "0" or not e.startswith("0")):
+                edge_id = int(e)
+            else:
+                raise ValueError("盤の配置が正しくありません")
+            if edge_id in port_kinds:
+                raise ValueError("盤の配置が正しくありません")
+            port_kinds[edge_id] = None if r == "any" else names[r]
     except (AttributeError, KeyError, TypeError, ValueError):
         raise ValueError("盤の配置が正しくありません") from None
     if Counter(kinds) != Counter(base.tile_resources):
@@ -125,6 +146,9 @@ class Table:
     AI = NegiTrader
     MAX_OFFERS = 2  # AIが1ターンに自分から提案する回数
     MAX_DEPTH = 3  # 逆提案の逆提案…は、AIはここまで
+    MAX_TURN_OFFERS = 40  # 1ターン全体の提案上限（メモリ・ログ肥大化防止）
+    MAX_PLAYER_TURN_OFFERS = 15  # 1人の1ターンあたり提案上限
+    MAX_HUMAN_DEPTH = 10  # 逆提案チェーンの最大深さ
 
     def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False, cards=None):
         """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える。
@@ -221,7 +245,10 @@ class Table:
             return
         self.log.update(self.game)
         if self.log.finished or (action and action.action_type == ActionType.END_TURN):
-            self.log.save()
+            try:
+                self.log.save()
+            except OSError as error:
+                print(f"警告: 対局記録の保存に失敗しました: {error}")
 
     # ---- 交渉の操作
     def propose(self, frm, to, give, get, parent=None):
@@ -246,6 +273,10 @@ class Table:
             parent.status != "open" or parent.replies.get(frm) != "wait" or to != [parent.frm]
         ):
             raise ValueError("この提案には、もう逆提案できません")
+        if parent is not None and parent.depth >= self.MAX_HUMAN_DEPTH:
+            raise ValueError("逆提案の回数が上限に達しました")
+        if len(self.offers) >= self.MAX_TURN_OFFERS or sum(1 for o in self.offers if o.frm == frm) >= self.MAX_PLAYER_TURN_OFFERS:
+            raise ValueError("このターンの交渉回数が上限に達しました")
         for o in self.open_offers():
             if o.frm == frm:
                 self.close(o, "withdrawn")  # 出せる提案は1人1つ
@@ -258,12 +289,16 @@ class Table:
         return offer
 
     def find(self, offer_id):
+        if type(offer_id) is not int:
+            raise ValueError("この提案は、もう終わっています")
         for o in self.offers:
             if o.id == offer_id and o.status == "open":
                 return o
         raise ValueError("この提案は、もう終わっています")
 
     def reply(self, seat, offer, yes, note=""):
+        if not self.can_trade():
+            raise ValueError("いまは交渉できません")
         if offer.status != "open" or offer.replies.get(seat) != "wait":
             raise ValueError("この提案には、もう返事ができません")
         if not yes:
@@ -290,11 +325,15 @@ class Table:
 
     def confirm(self, seat, offer, partner):
         """提案した手番の人が、受けた人の中から相手を選ぶ"""
-        if offer.status != "open" or seat != offer.frm or offer.replies.get(partner) != "yes":
+        if not self.can_trade():
+            raise ValueError("いまは交換できません")
+        if type(partner) is not int or offer.status != "open" or seat != offer.frm or offer.replies.get(partner) != "yes":
             raise ValueError("その相手とは成立させられません")
         self.complete(offer, partner)
 
     def withdraw(self, seat, offer):
+        if not self.can_trade():
+            raise ValueError("いまは交渉できません")
         if offer.status != "open" or seat != offer.frm:
             raise ValueError("取り下げられません")
         self.close(offer, "withdrawn")
@@ -335,9 +374,10 @@ class Table:
         )
 
     def drop_impossible(self):
-        """手札が変わって出せなくなった提案を片づける"""
+        """手札が変わって出せなくなった提案や、交渉フェイズ外の提案を片づける"""
+        can = self.can_trade()
         for o in self.open_offers():
-            if self.winner is not None or not covers(self.hand(o.frm), o.give):
+            if not can or not covers(self.hand(o.frm), o.give):
                 self.close(o, "withdrawn")
                 continue
             for q, r in list(o.replies.items()):

@@ -11,9 +11,10 @@
 import json
 import math
 import os
-import random
+import secrets
 import string
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -151,7 +152,8 @@ class GameLog:
         self.finished = False
         self.bank = list(state.resource_freqdeck)  # 直前の銀行の残り
         started = datetime.now()
-        code = "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+        alphabet = string.ascii_lowercase + string.digits
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
         self.path = LOG_DIR / f"catan_{started:%Y%m%d_%H%M%S}_{code[:4]}.json"
         self.data = {
             "format": "catan-log/1",
@@ -307,11 +309,29 @@ class GameLog:
 
     def save(self):
         self.data["updatedAt"] = now()
+        is_junction = getattr(os.path, "isjunction", lambda _: False)
+        if LOG_DIR.exists() and (LOG_DIR.is_symlink() or is_junction(LOG_DIR) or not LOG_DIR.is_dir()):
+            raise OSError("LOG_DIR is not a regular directory")
         LOG_DIR.mkdir(exist_ok=True)
+        root = LOG_DIR.resolve()
+        target = self.path.resolve(strict=False)
+        if not target.is_relative_to(root):
+            raise OSError("log path escapes LOG_DIR")
+        if self.path.exists() and (self.path.is_symlink() or is_junction(self.path)):
+            raise OSError("log path is a symlink or junction")
         text = json.dumps({**self.data, "geometry": self.geo.to_json()}, ensure_ascii=False, indent=1)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, self.path)
+        fd, tmp_name = tempfile.mkstemp(dir=root, prefix=".catan_log_", suffix=".tmp")
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
 
 def bot_names(players):
