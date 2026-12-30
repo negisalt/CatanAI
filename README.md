@@ -97,6 +97,7 @@ py play_catan.py
 | `Resources` | タイルの絵 |
 | `logs` | 対局の記録（遊ぶと自動でできる） |
 | `catan` | ルールの処理とAI |
+| `rl` | [強化学習用の環境](rl/README.md)（画面なし・交渉あり）。結果は `rl_logs` に残る |
 | `docs` | ルールの細かい決まり、開発の計画、説明用の画像 |
 | `tests` | 自動テスト |
 | `research` | Catanatron の画面で AI と対戦する、前のプログラム |
