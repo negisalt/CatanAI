@@ -226,6 +226,13 @@ class Room:
             self.hold = None
         self.changed()
 
+    def set_pace(self, pace):
+        if pace not in PACE:
+            raise ValueError("AIの速さが正しくありません")
+        if pace != self.pace:
+            self.pace = pace
+            self.changed()  # 待っている途中のAIも、新しい速さで待ち直す
+
     # ---- 画面に送る内容
     def view(self, token, host):
         me = self.seat_of(token)
@@ -501,6 +508,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(ROOM.new(body))
             if path == "/api/replace":
                 ROOM.replace(int(body["seat"]))
+                return self.send({"ok": True})
+            if path == "/api/pace":  # 全員に効くので、対局している人か、サーバーを動かしているPCだけ
+                if ROOM.seat_of(body.get("token")) is None and not self.is_host():
+                    raise ValueError("この対局に参加していません")
+                ROOM.set_pace(body.get("pace"))
                 return self.send({"ok": True})
             if path == "/api/join":
                 return self.send(ROOM.join(body))

@@ -299,7 +299,7 @@ async function post(path,body){
   try{
     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
-    if(!r.ok){toast(d.error||'操作できませんでした');return null}
+    if(!r.ok){toast(d.error==='not found'?'サーバーが古いので使えません。PowerShellで Ctrl+C を押し、起動し直してください':d.error||'操作できませんでした');return null}
     return d;
   }catch{toast('サーバーにつながりません。PowerShellの画面を確かめてください');return null}
   finally{busy=false}
@@ -365,6 +365,7 @@ function saveToken(t){token=t;try{t?localStorage.setItem('catan-token',t):localS
 
 function update(old){
   if(S.phase!=='lobby'){
+    form.pace=S.pace;
     if(S.game!==lastGame){lastGame=S.game;draft=newDraft();mode=sel=card=null;yop=[];drop.clear()}
     if(!S.moves.length){mode=null;sel=null;card=null;yop=[]}
     if(S.phase!=='discard'||S.actor!==S.me)drop.clear();
@@ -436,7 +437,11 @@ function themePicker(){
 /* ---------- 設定 ---------- */
 // #root の外の <dialog> なので、対局が進んで画面を描き直しても閉じない
 const gear=()=>`<button class="gear" data-k="settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.6"/>${Array.from({length:8},(_,i)=>`<path stroke-width="3.2" d="M12 5.2V2.2" transform="rotate(${i*45} 12 12)"/>`).join('')}</svg></button>`;
-const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div><section style="margin-bottom:16px"><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。対局中でも変えられます。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
+const PACES=[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']];
+// 席を作る前は始める画面の選択（form.pace）、作ったあとはサーバーの値を使う
+const roomOpen=()=>S.phase!=='lobby'||S.seats?.length>0;
+const paceNow=()=>roomOpen()&&!resetting?S.pace:form.pace;
+const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div>${S.me!=null||S.host?`<section style="margin-bottom:16px"><h3>AIの速さ</h3><div class="row">${PACES.map(([k,l])=>`<button data-k="pace:${k}" class="${paceNow()===k?'on':''}" aria-pressed="${paceNow()===k}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">対局している全員に効きます。対局中に変えると、すぐに変わります。</p></section>`:''}<section style="margin-bottom:16px"><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
 
 /* ---------- 盤 ---------- */
 function layout(B){
@@ -874,7 +879,6 @@ function lobby(){
   const list=S.seats||[],waiting=list.length>0,free=list.some(s=>!s.ready);
   let h='<div class="lobby"><div class="top"><div><h1>カタンの卓</h1><p class="sub">NegiBot2と、または部のみんなと対局します。</p></div>'+gear()+'</div>';
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
-  const themeField=S.themes?.length?`<div class="field"><label>タイルのテーマ</label>${themePicker()}</div>`:'';
   if(waiting){
     h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
     if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">ほかの人は、同じWi-Fiにつないだ端末でこのアドレスを開いてください。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
@@ -887,7 +891,7 @@ function lobby(){
   if(!S.host)return h+'<div class="panel"><p>対局の準備ができるのを待っています。</p></div></div>';
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']])}</div>${waiting?'':themeField}<div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -967,7 +971,8 @@ document.addEventListener('click',async ev=>{
     case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;
     case'note':notes=notes.filter(x=>x.id!==n[0]);break;
-    case'settings':$('#settings').innerHTML=settings();$('#settings').showModal();return;
+    case'settings':if(!S)return;$('#settings').innerHTML=settings();$('#settings').showModal();return;
+    case'pace':form.pace=a[0];if(roomOpen()&&!resetting)await post('/api/pace',{token,pace:a[0]});break;
     case'tumble':tumble=a[0]==='on';if(!tumble){$('#roll').classList.add('cut');endRoll()}try{localStorage.setItem('catan-tumble',a[0])}catch{}break;
     case'close':$('#settings').close();return;
     case'theme':form.theme=a.join(':');try{localStorage.setItem('catan-theme',form.theme)}catch{}break;
