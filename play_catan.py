@@ -637,6 +637,12 @@ class Server(ThreadingHTTPServer):
     # Windowsでは、使用中のポートを二重に開けてしまうのを防ぐ
     allow_reuse_address = sys.platform != "win32"
 
+    def server_bind(self):
+        # --lan の有無が違っても、同じポートで2つ目を動かさない
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
 
 def lan_urls():
     found = set()
@@ -660,7 +666,7 @@ def main():
         server = Server(("0.0.0.0" if lan else "127.0.0.1", PORT), Handler)
     except OSError:
         print(f"ポート{PORT}が使えません。すでに play_catan.py が動いていないか確かめてください")
-        return
+        sys.exit(1)  # start_host.bat の画面を、理由を読めるように開いたままにする
     ROOM.urls = lan_urls() if lan else []
     print(f"{url} を開いてください（終わるときは Ctrl+C）")
     for u in ROOM.urls:
