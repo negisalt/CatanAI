@@ -15,18 +15,27 @@ import json
 import math
 import os
 import random
+import sys
 
-from catanatron import ActionType, Player
-from catanatron.models.board import STATIC_GRAPH
-from catanatron.models.enums import (
-    CITY,
-    RESOURCES,
-    ROAD,
-    SETTLEMENT,
-    Action,
-    ActionPrompt,
-)
-from catanatron.models.map import number_probability
+# catanatron-play や play_negibot.py から使うときは Catanatron の、対局の画面（play_catan.py）では自作の catan_engine の型を使う
+if "catanatron" in sys.modules:
+    from catanatron import ActionType, Player
+    from catanatron.models.board import STATIC_GRAPH
+    from catanatron.models.enums import CITY, RESOURCES, ROAD, SETTLEMENT, Action, ActionPrompt
+    from catanatron.models.map import number_probability
+else:
+    from catan_engine import (
+        CITY,
+        RESOURCES,
+        ROAD,
+        SETTLEMENT,
+        STATIC_GRAPH,
+        Action,
+        ActionPrompt,
+        ActionType,
+        Player,
+        number_probability,
+    )
 
 R_INDEX = {r: i for i, r in enumerate(RESOURCES)}  # 木0 土1 羊2 麦3 鉄4
 COST = {

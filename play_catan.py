@@ -1,7 +1,7 @@
 """交渉できるカタン対戦（人1〜4人＋NegiBot2）
 
 使い方（準備のしかたは README.md）:
-    .\\.venv\\Scripts\\python.exe play_catan.py
+    py play_catan.py
 開いたページ（http://localhost:5002）で遊ぶ。終わるときは Ctrl+C。
 
 ほかの人も同じWi-Fiのスマホやパソコンから参加できるようにする:
@@ -30,8 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from catanatron import ActionType
-from catanatron.models.enums import RESOURCES, ActionPrompt
+from catan_engine import RESOURCES, ActionPrompt, ActionType
 
 from catan_log import COLORS, LOG_DIR
 from catan_table import FRAME, Table, custom_map
@@ -168,6 +167,7 @@ class Room:
         self.lock = threading.Condition()
         self.version = 1
         self.seats = []  # 参加者を待っている間の席 {"name", "ai", "token"}
+        self.host_token = None
         self.table = None
         self.map = None  # 自分で作った盤（None ならランダム）
         self.pace = "normal"
@@ -184,9 +184,12 @@ class Room:
         self.lock.notify_all()
 
     def seat_of(self, token):
+        if not isinstance(token, str) or not token or len(token) > 128:
+            return None
         seats = self.table.seats if self.table else self.seats
         for i, s in enumerate(seats):
-            if token and s.get("token") == token:
+            st = s.get("token")
+            if st and secrets.compare_digest(st, token):
                 return i
         return None
 
@@ -213,6 +216,7 @@ class Room:
         self.pace = body.get("pace") if body.get("pace") in PACE else "normal"
         self.nego = body.get("nego") is not False
         self.open_hands = body.get("open") is True
+        self.host_token = token
         self.table, self.seats, self.hold, self.map = None, seats, None, catan_map
         self.start_if_ready()
         self.changed()
@@ -230,6 +234,30 @@ class Room:
         self.start_if_ready()
         self.changed()
         return {"token": token}
+
+    def leave(self, token):
+        if self.table is not None or not isinstance(token, str) or not token or len(token) > 128:
+            return False
+        if self.host_token and secrets.compare_digest(self.host_token, token):
+            return False
+        for s in self.seats:
+            st = s.get("token")
+            if not s["ai"] and st and secrets.compare_digest(st, token):
+                s.update(name=None, token=None)
+                self.changed()
+                return True
+        return False
+
+    def p2p_views(self, tokens):
+        if not isinstance(tokens, dict) or len(tokens) > 16:
+            raise ValueError("トークンの指定が正しくありません")
+        views = {}
+        for pid, tok in tokens.items():
+            safe_tok = tok if isinstance(tok, str) and 0 < len(tok) <= 128 else None
+            if safe_tok and self.host_token and secrets.compare_digest(self.host_token, safe_tok):
+                safe_tok = None
+            views[str(pid)[:64]] = self.view(safe_tok, host=False)
+        return {"version": self.version, "views": views}
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
@@ -471,6 +499,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         for k, v in extra:
             self.send_header(k, v)
         self.end_headers()
@@ -524,7 +555,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
-            return self.send(PAGE.read_bytes(), kind="text/html")
+            csp = (
+                "default-src 'self'; connect-src 'self' wss: ws:; img-src 'self' blob: data:; "
+                "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+                "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            )
+            return self.send(PAGE.read_bytes(), kind="text/html", extra=[("Content-Security-Policy", csp)])
         if url.path.startswith("/theme/"):
             # find_themes() で見つけた画像だけを返す（ほかのファイルは読めない）
             name, _, r = url.path.removeprefix("/theme/").partition("/")
@@ -550,20 +586,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send({"error": "not found"}, 404)
 
     def post(self):
-        size = int(self.headers.get("Content-Length") or 0)
-        if size > 10000:
+        raw_len = self.headers.get("Content-Length")
+        size = int(raw_len) if raw_len is not None else 0
+        if size <= 0 or size > 65536:
             self.close_connection = True
-            return self.send({"error": "大きすぎます"}, 413)
+            return self.send(
+                {"error": "操作の内容が正しくありません" if size <= 0 else "大きすぎます"},
+                400 if size <= 0 else 413,
+            )
         raw = self.rfile.read(size)
         origin = self.headers.get("Origin")
         if origin and origin.split("//")[-1] != self.headers.get("Host"):
+            return self.send({"error": "forbidden"}, 403)
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
             return self.send({"error": "forbidden"}, 403)
         body = json.loads(raw)
         if not isinstance(body, dict):
             raise ValueError("操作の内容が正しくありません")
         path = urlparse(self.path).path
         with ROOM.lock:
-            if path in ("/api/new", "/api/replace") and not self.is_host():
+            if path in ("/api/new", "/api/replace", "/api/p2p/views") and not self.is_host():
                 raise ValueError("この操作は、サーバーを動かしているPCからだけできます")
             if path == "/api/new":
                 return self.send(ROOM.new(body))
@@ -575,8 +617,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("この対局に参加していません")
                 ROOM.set_pace(body.get("pace"))
                 return self.send({"ok": True})
+            if path == "/api/p2p/views":
+                return self.send(ROOM.p2p_views(body.get("tokens")))
             if path == "/api/join":
                 return self.send(ROOM.join(body))
+            if path == "/api/leave":
+                return self.send({"ok": ROOM.leave(body.get("token"))})
             if path == "/api/act":
                 seat = ROOM.seat_of(body.get("token"))
                 if seat is None:

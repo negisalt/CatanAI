@@ -268,6 +268,26 @@ button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px
   .rail .backs span{width:2px}
   .tabbtn{padding:6px 5px;font-size:12px;gap:4px;white-space:nowrap}
 }
+/* ---------- P2P対戦 ---------- */
+.mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode-tabs button{font-weight:700;background:#fbf7eccc;border-color:transparent}
+.mode-tabs button.on{background:var(--go);color:#fff;border-color:var(--go)}
+.subtabs{display:flex;gap:6px;margin:10px 0}
+.subtabs button{flex:1;font-size:13.5px;padding:6px 8px}
+.p2p-code-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border-radius:10px;padding:10px 12px;margin:8px 0}
+.p2p-code{font:700 24px/1.2 ui-monospace,"Cascadia Mono","Consolas",monospace;letter-spacing:.12em;user-select:all;word-break:break-all}
+.p2p-input{font:700 20px/1.2 ui-monospace,"Cascadia Mono","Consolas",monospace !important;letter-spacing:.1em;text-transform:uppercase}
+.p2p-ta{width:100%;min-height:74px;font:12px/1.4 ui-monospace,"Cascadia Mono","Consolas",monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:#fff;color:var(--ink);resize:vertical;margin:4px 0}
+.p2p-stat{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mut);margin:6px 0}
+.p2p-dot{width:10px;height:10px;border-radius:50%;flex:none;background:#8d8768}
+.p2p-dot.ok{background:var(--ok)}
+.p2p-dot.wait{background:#d49218;animation:p 1s ease-in-out infinite alternate}
+.p2p-dot.err{background:var(--go)}
+.p2p-step{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.p2p-step:first-child{margin-top:0;padding-top:0;border-top:0}
+.p2p-banner{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:8;background:#fff3cf;border:2px solid var(--go);border-radius:10px;padding:8px 12px;box-shadow:0 4px 16px #0008;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 24px)}
+#settings section+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+#settings input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;width:100%}
 </style>
 </head>
 <body>
@@ -287,50 +307,1089 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let S=null,token=null,mode=null,sel=null,draft=null,yop=[],card=null,cardAt=0,lastGame=null,busy=false;
 try{token=localStorage.getItem('catan-token')}catch{}
+const IS_FILE=location.protocol==='file:';
+let hasLocalServer=!IS_FILE,netMode=IS_FILE?'p2p-guest':'local',localThemes=[];
 const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
 const drop=new Set();let dropping=false; // 捨てるために選んだカード（'資源:何枚目'）と、捨てている途中か
 let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',theme:'',name:''};
 try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on';form.open=localStorage.getItem('catan-open')==='on'?'on':'off'}catch{}
+const activeToken=()=>netMode==='p2p-guest'?p2pGuest.token:token;
+
+/* ---------- P2P 基盤（WebRTC DataChannel + 軽量MQTTシグナリング + 手動圧縮SDP） ---------- */
+const ICE_SERVERS=[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
+  {urls:['stun:stun.cloudflare.com:3478']}
+];
+const DEFAULT_BROKERS=[
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://test.mosquitto.org:8081'
+];
+const CODE_CHARS='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const PEER_ID_RE=/^[a-z0-9_-]{4,24}$/i;
+const COLOR_RE=/^#[0-9a-fA-F]{6}$/;
+const MAX_PEERS=8,MAX_MQTT_BUF=65536,MAX_SIGNAL_IN=32768,MAX_SIGNAL_OUT=65536,MAX_CHUNK_COUNT=256,MAX_CHUNK_LEN=16384;
+const ACT_KEYS=['do','key','to','give','get','parent','id','yes','partner','on'];
+const TE=new TextEncoder(),TD=new TextDecoder();
+const randStr=(n,chars=CODE_CHARS)=>{
+  const b=new Uint8Array(n);
+  if(crypto?.getRandomValues)crypto.getRandomValues(b);else for(let i=0;i<n;i++)b[i]=Math.floor(Math.random()*256);
+  return Array.from(b,x=>chars[x%chars.length]).join('');
+};
+const genRoomCode=()=>randStr(12);
+const normCode=s=>String(s||'').toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,24);
+const fmtCode=c=>{
+  const x=normCode(c);
+  if(x.length===12)return`${x.slice(0,4)}-${x.slice(4,8)}-${x.slice(8)}`;
+  if(x.length===8)return`${x.slice(0,4)}-${x.slice(4)}`;
+  return x;
+};
+let customBrokers='';
+try{customBrokers=localStorage.getItem('catan-p2p-brokers')||''}catch{}
+function brokerUrls(){
+  const list=customBrokers.split(/[\s,]+/).map(s=>s.trim()).filter(s=>/^wss?:\/\//i.test(s));
+  return list.length?list:DEFAULT_BROKERS;
+}
+async function copyText(text){
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}}catch{}
+  try{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px;top:0';
+    document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;
+  }catch{return false}
+}
+function b64uEnc(bytes){
+  let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function b64uDec(str){
+  const pad=str.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((str.length+3)%4);
+  const bin=atob(pad),out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+async function streamBytes(bytes,StreamCtor,maxOut=MAX_SIGNAL_OUT){
+  const cs=new StreamCtor('deflate-raw'),w=cs.writable.getWriter();
+  const writing=w.write(bytes).then(()=>w.close()).catch(()=>{});
+  const reader=cs.readable.getReader(),parts=[];
+  let total=0;
+  try{
+    for(;;){
+      const{value,done}=await reader.read();
+      if(done)break;
+      total+=value.byteLength;
+      if(total>maxOut){await reader.cancel();throw new Error('コードのデータが大きすぎます')}
+      parts.push(value);
+    }
+  }finally{await writing}
+  const out=new Uint8Array(total);let off=0;
+  for(const p of parts){out.set(p,off);off+=p.byteLength}
+  return out;
+}
+async function packSignal(kind,desc){
+  const raw=TE.encode(JSON.stringify({t:desc.type,s:desc.sdp}));
+  if(typeof CompressionStream==='function'){
+    const z=await streamBytes(raw,CompressionStream,MAX_SIGNAL_OUT);
+    return`CATAN1${kind}-${b64uEnc(z)}`;
+  }
+  return`CATAN0${kind}-${b64uEnc(raw)}`;
+}
+async function unpackSignal(text,want){
+  const s=String(text||'').replace(/\s+/g,'');
+  if(s.length>MAX_SIGNAL_IN)throw new Error('コードが長すぎます');
+  const m=s.match(/^CATAN([01])([OA])-([A-Za-z0-9_-]+)$/);
+  if(!m)throw new Error('コードの形式が正しくありません。全文をコピーして貼り付けてください');
+  if(m[2]!==want)throw new Error(want==='O'?'これは応答コードです。ホストの招待コードを貼ってください':'これは招待コードです。ゲストの応答コードを貼ってください');
+  let bytes=b64uDec(m[3]);
+  if(bytes.length>MAX_SIGNAL_IN)throw new Error('コードが大きすぎます');
+  if(m[1]==='1'){
+    if(typeof DecompressionStream!=='function')throw new Error('このブラウザでは圧縮コードを読めません');
+    bytes=await streamBytes(bytes,DecompressionStream,MAX_SIGNAL_OUT);
+  }
+  const obj=JSON.parse(TD.decode(bytes));
+  const wantType=want==='O'?'offer':'answer';
+  if(!obj||obj.t!==wantType||typeof obj.s!=='string'||!obj.s.startsWith('v=0')||obj.s.length>MAX_SIGNAL_IN)throw new Error('コードの中身が壊れています');
+  return{type:obj.t,sdp:obj.s};
+}
+const hasSubtle=()=>typeof crypto?.subtle?.deriveKey==='function'&&typeof crypto?.subtle?.digest==='function';
+async function deriveRoomCrypto(code){
+  if(!hasSubtle())throw new Error('この環境では暗号化APIが使えないため、ルームコード自動接続は利用できません。「招待コード（中継なし）」を使うか、localhost / file:// から開いてください');
+  const c=normCode(code);
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',TE.encode('catan-p2p-topic-v2:'+c)));
+  const topicId=Array.from(hash.subarray(0,16),b=>b.toString(16).padStart(2,'0')).join('');
+  const baseKey=await crypto.subtle.importKey('raw',TE.encode(c),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey(
+    {name:'PBKDF2',salt:TE.encode('catan-p2p-key-v2:'+topicId),iterations:50000,hash:'SHA-256'},
+    baseKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']
+  );
+  return{code:c,topicId,key};
+}
+async function sealSignal(ctx,topic,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const plain=TE.encode(JSON.stringify({...obj,ts:Date.now()}));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:TE.encode(topic)},ctx.key,plain);
+  return{v:2,mid:randStr(12,'0123456789abcdefghijklmnopqrstuvwxyz'),iv:b64uEnc(iv),d:b64uEnc(new Uint8Array(ct))};
+}
+async function openSignal(ctx,topic,env){
+  if(!ctx||!env||env.v!==2||typeof env.iv!=='string'||typeof env.d!=='string')return null;
+  if(env.iv.length>32||env.d.length>48000)return null;
+  let iv,ct;try{iv=b64uDec(env.iv);ct=b64uDec(env.d)}catch{return null}
+  if(iv.length!==12||ct.length<16)return null;
+  try{
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:TE.encode(topic)},ctx.key,ct);
+    const obj=JSON.parse(TD.decode(new Uint8Array(pt)));
+    if(!obj||typeof obj!=='object')return null;
+    if(typeof obj.ts!=='number'||Math.abs(Date.now()-obj.ts)>600000)return null;
+    return obj;
+  }catch{return null}
+}
+function validCandidate(c){
+  return!!(c&&typeof c==='object'&&typeof c.candidate==='string'&&c.candidate.length<=1024&&
+    (c.sdpMid==null||typeof c.sdpMid==='string'&&c.sdpMid.length<=32)&&
+    (c.sdpMLineIndex==null||Number.isInteger(c.sdpMLineIndex)&&c.sdpMLineIndex>=0&&c.sdpMLineIndex<=16));
+}
+function gatherIce(pc,maxMs=2800){
+  if(pc.iceGatheringState==='complete')return Promise.resolve();
+  return new Promise(resolve=>{
+    let done=false,soft=null;
+    const finish=()=>{if(done)return;done=true;clearTimeout(hard);clearTimeout(soft);pc.removeEventListener('icegatheringstatechange',onState);pc.removeEventListener('icecandidate',onCand);resolve()};
+    const onState=()=>{if(pc.iceGatheringState==='complete')finish()};
+    const onCand=e=>{if(!e.candidate)finish();else if(!soft)soft=setTimeout(finish,1400)};
+    const hard=setTimeout(finish,maxMs);
+    pc.addEventListener('icegatheringstatechange',onState);
+    pc.addEventListener('icecandidate',onCand);
+  });
+}
+function wrapChannel(dc,onJson){
+  let nextChunkId=1;
+  const chunks=new Map();
+  dc.addEventListener('message',ev=>{
+    if(typeof ev.data!=='string'||ev.data.length>262144)return;
+    let msg;try{msg=JSON.parse(ev.data)}catch{return}
+    if(msg&&msg.t==='__chunk'){
+      if(!Number.isInteger(msg.id)||!Number.isInteger(msg.n)||!Number.isInteger(msg.i)||typeof msg.d!=='string')return;
+      if(msg.n<1||msg.n>MAX_CHUNK_COUNT||msg.i<0||msg.i>=msg.n||msg.d.length>MAX_CHUNK_LEN)return;
+      const now=Date.now();
+      for(const[k,v]of chunks)if(now-v.at>30000)chunks.delete(k);
+      let slot=chunks.get(msg.id);
+      if(!slot){
+        if(chunks.size>=8)return;
+        slot={n:msg.n,parts:new Array(msg.n),got:0,at:now};chunks.set(msg.id,slot);
+      }
+      if(slot.n!==msg.n)return;
+      if(slot.parts[msg.i]===undefined){
+        slot.parts[msg.i]=msg.d;slot.got++;
+        if(slot.got===slot.n){
+          chunks.delete(msg.id);
+          try{onJson(JSON.parse(slot.parts.join('')))}catch{}
+        }
+      }
+      return;
+    }
+    onJson(msg);
+  });
+  return obj=>{
+    if(dc.readyState!=='open')return false;
+    const raw=JSON.stringify(obj),LIM=12000;
+    if(raw.length<=LIM){dc.send(raw);return true}
+    const id=nextChunkId++,n=Math.ceil(raw.length/LIM);
+    for(let i=0;i<n;i++)dc.send(JSON.stringify({t:'__chunk',id,i,n,d:raw.slice(i*LIM,(i+1)*LIM)}));
+    return true;
+  };
+}
+
+/* ゲスト受信データの厳格サニタイズ（悪意あるホストからの XSS 防止） */
+const VALID_PHASES=new Set(['lobby','setup','turn','discard','robber','roads','over']);
+const VALID_PACES=new Set(['fast','normal','slow']);
+const VALID_RES=new Set(['wood','brick','sheep','wheat','ore']);
+const VALID_TILE_RES=new Set(['wood','brick','sheep','wheat','ore','desert']);
+const VALID_PORT_RES=new Set(['wood','brick','sheep','wheat','ore','any']);
+const VALID_DEVS=new Set(['knight','year_of_plenty','monopoly','road_building','victory_point']);
+const VALID_OFFER_ST=new Set(['open','accepted','rejected','countered','withdrawn']);
+const VALID_REPLY=new Set(['wait','yes','no','counter']);
+const VALID_NOTE=new Set(['leader','pass','human','']);
+const VALID_EV_TYPES=new Set(['settle','road','city','roll','robber','buy_dev','yop','mono','roadbuild','bank','discard','vpcard','trade','end','end_game','note','adjust']);
+const MOVE_RE=/^(roll|end|dev|knight|roadbuild|(settle|city|road):\d{1,2}|discard:[0-4]|mono:[0-4]|robber:\d{1,2}:(-1|[0-3])|yop:[0-4](:[0-4])?|bank:[0-4]:[2-4]:[0-4])$/;
+const intIn=(v,lo,hi,fb=0)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:fb;
+const intArr5=a=>Array.isArray(a)&&a.length===5?a.map(x=>intIn(x,0,99,0)):[0,0,0,0,0];
+const secs=v=>Number.isFinite(v)&&v>=0?Math.min(v,1e6):0;
+const cleanBag=o=>{
+  const out={};
+  if(o&&typeof o==='object'&&!Array.isArray(o))for(const[k,v]of Object.entries(o))if(VALID_RES.has(k))out[k]=intIn(v,0,99,0);
+  return out;
+};
+function sanitizeView(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+  if(!VALID_PHASES.has(raw.phase))return null;
+  const base={
+    version:intIn(raw.version,0,1e9,0),
+    host:false,
+    me:raw.me==null?null:intIn(raw.me,0,3,null),
+    pace:VALID_PACES.has(raw.pace)?raw.pace:'normal',
+    phase:raw.phase,
+    nego:raw.nego!==false,
+    open:raw.open===true,
+    themes:localThemes,
+  };
+  if(raw.phase==='lobby'){
+    const seats=Array.isArray(raw.seats)?raw.seats.slice(0,4).map(s=>({
+      name:s?.name==null?null:String(s.name).slice(0,24),
+      ai:!!s?.ai,
+      ready:!!s?.ready,
+    })):[];
+    return{...base,seats};
+  }
+  if(!Array.isArray(raw.players)||raw.players.length<3||raw.players.length>4)return null;
+  const n=raw.players.length;
+  const players=raw.players.map(p=>({
+    name:String(p?.name||'プレイヤー').slice(0,24),
+    ai:!!p?.ai,
+    color:COLOR_RE.test(String(p?.color||''))?String(p.color):'#888888',
+    vp:intIn(p?.vp,0,30,0),
+    cards:intIn(p?.cards,0,99,0),
+    devs:intIn(p?.devs,0,30,0),
+    knights:intIn(p?.knights,0,20,0),
+    road:intIn(p?.road,0,30,0),
+    hasRoad:!!p?.hasRoad,
+    hasArmy:!!p?.hasArmy,
+    ...(Array.isArray(p?.hand)?{hand:intArr5(p.hand)}:{}),
+    ...(Array.isArray(p?.dev)?{dev:intArr5(p.dev)}:{}),
+    time:Array.isArray(p?.time)?[p.time[0]==null?null:secs(p.time[0]),secs(p.time[1])]:[null,0],
+  }));
+  if(!Array.isArray(raw.tiles)||raw.tiles.length!==19)return null;
+  if(!Array.isArray(raw.nodes)||raw.nodes.length!==19)return null;
+  if(!Array.isArray(raw.edges)||raw.edges.length!==72)return null;
+  const tiles=raw.tiles.map(t=>{
+    if(!Array.isArray(t)||t.length<4)return[0,0,'desert',null];
+    const r=VALID_TILE_RES.has(t[2])?t[2]:'desert';
+    const num=r==='desert'||t[3]==null?null:(Number.isInteger(t[3])&&t[3]>=2&&t[3]<=12&&t[3]!==7?t[3]:null);
+    return[intIn(t[0],0,4,0),intIn(t[1],0,4,0),r,num];
+  });
+  const nodes=raw.nodes.map(a=>Array.isArray(a)&&a.length===6?a.map(v=>intIn(v,1,54,1)):[1,2,3,4,5,6]);
+  const edges=raw.edges.map(e=>Array.isArray(e)&&e.length===2?[intIn(e[0],1,54,1),intIn(e[1],1,54,1)]:[1,2]);
+  const ports={};
+  if(raw.ports&&typeof raw.ports==='object'&&!Array.isArray(raw.ports)){
+    let pc=0;
+    for(const[k,v]of Object.entries(raw.ports)){
+      if(pc>=9)break;
+      const ei=Number(k);
+      if(/^\d{1,2}$/.test(k)&&ei>=1&&ei<=72&&VALID_PORT_RES.has(v)){ports[k]=v;pc++}
+    }
+  }
+  const buildings=Array.isArray(raw.buildings)?raw.buildings.slice(0,54).filter(b=>Array.isArray(b)&&b.length>=3)
+    .map(b=>[intIn(b[0],1,54,1),intIn(b[1],0,n-1,0),b[2]==='c'?'c':'s']):[];
+  const roads=Array.isArray(raw.roads)?raw.roads.slice(0,72).filter(r=>Array.isArray(r)&&r.length>=2)
+    .map(r=>[intIn(r[0],1,72,1),intIn(r[1],0,n-1,0)]):[];
+  const moves=Array.isArray(raw.moves)?raw.moves.slice(0,200).filter(m=>typeof m==='string'&&MOVE_RE.test(m)):[];
+  const offers=Array.isArray(raw.offers)?raw.offers.slice(0,50).filter(o=>o&&typeof o==='object').map(o=>{
+    const replies={},notes={};
+    if(o.replies&&typeof o.replies==='object')for(const[q,r]of Object.entries(o.replies))if(/^[0-3]$/.test(q)&&+q<n&&VALID_REPLY.has(r))replies[q]=r;
+    if(o.notes&&typeof o.notes==='object')for(const[q,nt]of Object.entries(o.notes))if(/^[0-3]$/.test(q)&&+q<n&&VALID_NOTE.has(nt))notes[q]=nt;
+    return{
+      id:intIn(o.id,1,1e9,0),frm:intIn(o.frm,0,n-1,0),
+      to:Array.isArray(o.to)?o.to.slice(0,4).filter(q=>Number.isInteger(q)&&q>=0&&q<n):[],
+      give:intArr5(o.give),get:intArr5(o.get),
+      status:VALID_OFFER_ST.has(o.status)?o.status:'withdrawn',
+      replies,notes,
+      parent:o.parent==null?null:intIn(o.parent,1,1e9,null),
+      partner:o.partner==null?null:intIn(o.partner,0,n-1,null),
+    };
+  }):[];
+  const events=Array.isArray(raw.events)?raw.events.slice(-100).filter(e=>e&&typeof e==='object'&&VALID_EV_TYPES.has(e.type)).map(e=>{
+    const c={type:e.type,actor:intIn(e.actor,0,n-1,0)};
+    if(e.type==='roll')c.n=intIn(e.n,2,12,7);
+    else if(e.type==='robber'){c.via=e.via==='knight'?'knight':'7';c.victim=intIn(e.victim,-1,n-1,-1);if(VALID_RES.has(e.res))c.res=e.res}
+    else if(e.type==='buy_dev'){if(VALID_DEVS.has(e.card))c.card=e.card}
+    else if(e.type==='yop')c.gain=cleanBag(e.gain);
+    else if(e.type==='mono'){if(VALID_RES.has(e.res))c.res=e.res}
+    else if(e.type==='bank'){c.give=cleanBag(e.give);c.get=cleanBag(e.get);c.ratio=intIn(e.ratio,2,4,4)}
+    else if(e.type==='discard')c.res=cleanBag(e.res);
+    else if(e.type==='end'){if(e.sec!=null)c.sec=secs(e.sec)}
+    else if(e.type==='trade'){
+      c.result=VALID_OFFER_ST.has(e.result)?e.result:'rejected';
+      c.give=cleanBag(e.give);c.get=cleanBag(e.get);
+      c.to=intIn(e.to,-1,n-1,-1);
+      if(e.with!=null)c.with=intIn(e.with,0,n-1,0);
+    }
+    return c;
+  }):[];
+  const dice=Array.isArray(raw.dice)&&raw.dice.length===2&&Number.isInteger(raw.dice[0])&&Number.isInteger(raw.dice[1])&&raw.dice[0]>=1&&raw.dice[0]<=6&&raw.dice[1]>=1&&raw.dice[1]<=6?[raw.dice[0],raw.dice[1]]:null;
+  return{
+    ...base,
+    me:raw.me==null?null:intIn(raw.me,0,n-1,null),
+    game:String(raw.game||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32),
+    winner:raw.winner==null?null:intIn(raw.winner,0,n-1,null),
+    turn:intIn(raw.turn,0,n-1,0),
+    actor:intIn(raw.actor,0,n-1,0),
+    rolled:!!raw.rolled,
+    dice,
+    canTrade:!!raw.canTrade,
+    players,tiles,nodes,edges,ports,
+    robber:intIn(raw.robber,1,19,1),
+    buildings,roads,
+    bank:intArr5(raw.bank),
+    deck:intIn(raw.deck,0,25,0),
+    moves,
+    discard:intIn(raw.discard,0,99,0),
+    free:intIn(raw.free,0,2,0),
+    offers,
+    hold:raw.hold==null?null:intIn(raw.hold,0,n-1,null),
+    events,
+    clock:Array.isArray(raw.clock)?raw.clock.slice(0,4).filter(i=>Number.isInteger(i)&&i>=0&&i<n):[],
+    eventCount:intIn(raw.eventCount,0,1e7,0),
+    turnNumber:intIn(raw.turnNumber,0,1e6,0),
+    file:String(raw.file||'').replace(/[^a-zA-Z0-9._-]/g,'').slice(0,64),
+  };
+}
+
+/* 軽量 MQTT 3.1.1 over WebSocket クライアント（外部ライブラリ不要） */
+function mqttVarLen(n){const o=[];do{let b=n%128;n=Math.floor(n/128);if(n>0)b|=0x80;o.push(b)}while(n>0);return o}
+function mqttStr(s){const b=TE.encode(s),o=new Uint8Array(2+b.length);o[0]=(b.length>>8)&255;o[1]=b.length&255;o.set(b,2);return o}
+function mqttPacket(head,...parts){
+  const len=parts.reduce((a,p)=>a+p.length,0),vl=mqttVarLen(len),out=new Uint8Array(1+vl.length+len);
+  out[0]=head;out.set(vl,1);let off=1+vl.length;for(const p of parts){out.set(p,off);off+=p.length}return out;
+}
+class MqttClient{
+  constructor(url,onMsg,onState){
+    this.url=url;this.onMsg=onMsg;this.onState=onState;
+    this.ws=null;this.ready=false;this.closed=false;this.topics=new Set();
+    this.buf=new Uint8Array(0);this.pid=1;this.ping=null;this.retry=0;this.retryTimer=null;
+    this.connect();
+  }
+  connect(){
+    if(this.closed)return;
+    this.ready=false;this.buf=new Uint8Array(0);this.onState('connecting');
+    try{this.ws=new WebSocket(this.url,'mqtt')}catch{this.fail();return}
+    this.ws.binaryType='arraybuffer';
+    const openTimeout=setTimeout(()=>{if(!this.ready&&!this.closed)try{this.ws.close()}catch{}},8000);
+    this.ws.onopen=()=>{
+      const vh=new Uint8Array([0,4,77,81,84,84,4,2,0,45]);
+      const cid=mqttStr('ct'+randStr(12,'0123456789abcdefghijklmnopqrstuvwxyz'));
+      try{this.ws.send(mqttPacket(0x10,vh,cid))}catch{}
+    };
+    this.ws.onmessage=ev=>{
+      let chunk;
+      if(ev.data instanceof ArrayBuffer)chunk=new Uint8Array(ev.data);
+      else if(ArrayBuffer.isView(ev.data))chunk=new Uint8Array(ev.data.buffer,ev.data.byteOffset,ev.data.byteLength);
+      else return;
+      if(this.buf.length+chunk.length>MAX_MQTT_BUF){try{this.ws.close()}catch{}return}
+      const merged=new Uint8Array(this.buf.length+chunk.length);
+      merged.set(this.buf,0);merged.set(chunk,this.buf.length);this.buf=merged;
+      this.drain(openTimeout);
+    };
+    this.ws.onerror=()=>{};
+    this.ws.onclose=()=>{
+      clearTimeout(openTimeout);clearInterval(this.ping);this.ping=null;
+      this.ready=false;
+      if(!this.closed)this.fail();
+    };
+  }
+  drain(openTimeout){
+    for(;;){
+      if(this.buf.length<2)return;
+      let mul=1,val=0,i=1,ok=false;
+      while(i<this.buf.length){
+        const b=this.buf[i++];val+=(b&127)*mul;
+        if((b&128)===0){ok=true;break}
+        mul*=128;if(mul>2097152){try{this.ws.close()}catch{}return}
+      }
+      if(ok&&val>MAX_MQTT_BUF){try{this.ws.close()}catch{}return}
+      if(!ok||this.buf.length<i+val)return;
+      const head=this.buf[0],body=this.buf.subarray(i,i+val);
+      this.buf=this.buf.subarray(i+val);
+      const type=head>>4;
+      if(type===2){ // CONNACK
+        clearTimeout(openTimeout);
+        if(body.length>=2&&body[1]===0){
+          this.ready=true;this.retry=0;
+          for(const t of this.topics)this.sendSub(t);
+          clearInterval(this.ping);
+          this.ping=setInterval(()=>{if(this.ready&&this.ws?.readyState===1)try{this.ws.send(new Uint8Array([0xc0,0]))}catch{}},20000);
+          this.onState('open');
+        }else{try{this.ws.close()}catch{}}
+      }else if(type===3){ // PUBLISH
+        if(body.length<2)continue;
+        const tlen=(body[0]<<8)|body[1],qos=(head>>1)&3,pOff=2+tlen+(qos?2:0);
+        if(pOff<=body.length){
+          const topic=TD.decode(body.subarray(2,2+tlen)),payload=TD.decode(body.subarray(pOff));
+          this.onMsg(topic,payload);
+        }
+      }
+    }
+  }
+  sendSub(topic){
+    if(!this.ready||this.ws?.readyState!==1)return;
+    const id=this.pid=(this.pid%65000)+1,vh=new Uint8Array([id>>8,id&255]);
+    try{this.ws.send(mqttPacket(0x82,vh,mqttStr(topic),new Uint8Array([0])))}catch{}
+  }
+  subscribe(topic){this.topics.add(topic);if(this.ready)this.sendSub(topic)}
+  publish(topic,text){
+    if(!this.ready||this.ws?.readyState!==1)return false;
+    try{this.ws.send(mqttPacket(0x30,mqttStr(topic),TE.encode(text)));return true}catch{return false}
+  }
+  fail(){
+    if(this.closed)return;
+    this.retry++;
+    if(this.retry>8){this.onState('error');return}
+    this.onState('connecting');
+    const wait=Math.min(8000,1500*Math.pow(1.6,this.retry-1));
+    clearTimeout(this.retryTimer);
+    this.retryTimer=setTimeout(()=>this.connect(),wait);
+  }
+  close(){
+    this.closed=true;clearInterval(this.ping);clearTimeout(this.retryTimer);
+    try{this.ws?.close()}catch{}
+    this.ws=null;this.ready=false;
+  }
+}
+class RelayPool{
+  constructor(urls,topics,onJson,onStatus){
+    this.onJson=onJson;this.onStatus=onStatus;
+    this.seen=new Set();this.topics=new Set(topics||[]);this.states=new Map();this.queue=[];
+    this.clients=[];
+    for(const u of urls)this.states.set(u,'connecting');
+    for(const u of urls){
+      const c=new MqttClient(u,(topic,payload)=>this.recv(topic,payload),st=>{
+        this.states.set(u,st);
+        if(st==='open'){
+          for(const t of this.topics)c.subscribe(t);
+          this.flush(c);
+        }
+        this.emitStatus();
+      });
+      this.clients.push(c);
+    }
+    this.emitStatus();
+  }
+  status(){
+    const vals=[...this.states.values()];
+    if(vals.includes('open'))return'ready';
+    if(vals.includes('connecting'))return'connecting';
+    return'error';
+  }
+  openCount(){return[...this.states.values()].filter(v=>v==='open').length}
+  emitStatus(){this.onStatus(this.status(),this.openCount(),this.states.size)}
+  subscribe(topic){this.topics.add(topic);for(const c of this.clients)c.subscribe(topic)}
+  publish(topic,obj){
+    const msg={...obj,mid:obj.mid||randStr(10,'0123456789abcdefghijklmnopqrstuvwxyz')};
+    const text=JSON.stringify(msg);
+    let sent=0;
+    for(const c of this.clients)if(c.publish(topic,text))sent++;
+    if(!sent){
+      this.queue.push({topic,text,at:Date.now()});
+      if(this.queue.length>40)this.queue.shift();
+    }
+    return sent>0;
+  }
+  flush(c){
+    const now=Date.now();
+    this.queue=this.queue.filter(q=>now-q.at<15000);
+    for(const q of this.queue)c.publish(q.topic,q.text);
+  }
+  recv(topic,payload){
+    let obj;try{obj=JSON.parse(payload)}catch{return}
+    if(!obj||typeof obj!=='object')return;
+    if(obj.mid){
+      if(this.seen.has(obj.mid))return;
+      this.seen.add(obj.mid);
+      if(this.seen.size>600){const first=this.seen.values().next().value;this.seen.delete(first)}
+    }
+    this.onJson(topic,obj);
+  }
+  close(){for(const c of this.clients)c.close();this.clients=[];this.queue=[]}
+}
+
+/* ---------- P2P ホスト（ホストブラウザ → ローカルサーバー中継） ---------- */
+const p2pHost={
+  on:false,code:'',crypto:null,relay:null,relayGen:0,relayState:'idle',relayErr:'',relayOpen:0,relayTotal:0,
+  peers:new Map(),tab:'code',manual:null,manualAnswerInput:'',
+  pushing:false,pushAgain:false,
+  initCode(){
+    if(this.code)return this.code;
+    try{const saved=normCode(sessionStorage.getItem('catan-p2p-host-code'));if(saved.length>=12)this.code=saved}catch{}
+    if(!this.code){this.code=genRoomCode();try{sessionStorage.setItem('catan-p2p-host-code',this.code)}catch{}}
+    return this.code;
+  },
+  openPeers(){return[...this.peers.values()].filter(p=>p.state==='open')},
+  // 外部の中継を使うので、ルームコードでの招待を押すまで始めない。押したことはこのタブだけで覚え、再読み込みのあとも待ち受けを続ける
+  setOn(v){this.on=v;try{v?sessionStorage.setItem('catan-p2p-on',this.tab):sessionStorage.removeItem('catan-p2p-on')}catch{}},
+  resume(){try{const v=sessionStorage.getItem('catan-p2p-on');this.on=!!v;if(v==='manual')this.tab=v}catch{}},
+  ensureStarted(){
+    if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
+    this.setOn(true);
+    if(this.tab!=='code')return; // 招待コードは中継を使わない
+    this.initCode();
+    if(!this.relay&&this.relayState!=='connecting')this.startRelay();
+  },
+  regenerateCode(){
+    this.code=genRoomCode();
+    try{sessionStorage.setItem('catan-p2p-host-code',this.code)}catch{}
+    this.startRelay();
+    render();
+  },
+  async startRelay(){
+    const gen=++this.relayGen;
+    this.relay?.close();this.relay=null;this.crypto=null;this.relayErr='';
+    const code=this.initCode();
+    this.relayState='connecting';
+    render();
+    let ctx;
+    try{ctx=await deriveRoomCrypto(code)}catch(e){
+      if(gen!==this.relayGen)return;
+      this.relayState='error';this.relayErr=e.message||'暗号化機能が使えません';render();return;
+    }
+    if(gen!==this.relayGen)return;
+    this.crypto=ctx;
+    const hostTopic=`catan-p2p-v2/${ctx.topicId}/h`;
+    this.relay=new RelayPool(brokerUrls(),[hostTopic],(t,env)=>this.onEnvelope(t,env),(st,op,tot)=>{
+      if(gen!==this.relayGen)return;
+      this.relayState=st;this.relayOpen=op;this.relayTotal=tot;render();
+    });
+  },
+  stopRelay(){this.relayGen++;this.relay?.close();this.relay=null;this.crypto=null;this.relayState='idle';this.relayErr='';this.relayOpen=0},
+  async pub(topic,obj){
+    if(!this.relay||!this.crypto)return;
+    try{const env=await sealSignal(this.crypto,topic,obj);this.relay?.publish(topic,env)}catch{}
+  },
+  async onEnvelope(topic,env){
+    if(!this.crypto)return;
+    const msg=await openSignal(this.crypto,topic,env);
+    if(msg)this.onSignal(msg);
+  },
+  pruneStalePeers(){
+    const now=Date.now();
+    for(const[id,p]of this.peers)if(p.state==='connecting'&&now-p.at>20000)this.dropPeer(id,false);
+  },
+  async onSignal(msg){
+    if(!this.crypto||!msg||typeof msg.from!=='string'||msg.from==='host'||!PEER_ID_RE.test(msg.from))return;
+    const from=msg.from;
+    const replyTopic=`catan-p2p-v2/${this.crypto.topicId}/p/${from}`;
+    if(msg.type==='hello'){
+      this.pruneStalePeers();
+      const prev=this.peers.get(from);
+      if(prev&&(prev.state==='open'||(prev.state==='connecting'&&Date.now()-prev.at<6000)))return;
+      if(prev)this.dropPeer(from,false);
+      if(this.peers.size>=MAX_PEERS)return;
+      const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+      const dc=pc.createDataChannel('catan',{ordered:true});
+      const sid=randStr(10,'0123456789abcdefghijklmnopqrstuvwxyz');
+      const peer={id:from,pc,dc,send:null,token:null,lastMe:null,state:'connecting',mode:'code',sid,pendingIce:[],at:Date.now(),reqTimes:[]};
+      this.peers.set(from,peer);
+      this.bindPeer(peer);
+      pc.onicecandidate=e=>{if(e.candidate&&this.relay)this.pub(replyTopic,{type:'ice',from:'host',sid,cand:e.candidate.toJSON()})};
+      try{
+        const offer=await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await this.pub(replyTopic,{type:'offer',from:'host',sid,sdp:offer.sdp});
+      }catch{this.dropPeer(from,false)}
+      render();
+    }else if(msg.type==='answer'){
+      const peer=this.peers.get(from);
+      if(!peer||peer.sid!==msg.sid||peer.pc.signalingState!=='have-local-offer')return;
+      if(typeof msg.sdp!=='string'||!msg.sdp.startsWith('v=0')||msg.sdp.length>MAX_SIGNAL_IN)return;
+      try{
+        await peer.pc.setRemoteDescription({type:'answer',sdp:msg.sdp});
+        for(const c of peer.pendingIce)try{await peer.pc.addIceCandidate(c)}catch{}
+        peer.pendingIce=[];
+      }catch{this.dropPeer(from,false)}
+    }else if(msg.type==='ice'&&validCandidate(msg.cand)){
+      const peer=this.peers.get(from);
+      if(!peer||peer.sid!==msg.sid)return;
+      if(peer.pc.remoteDescription)try{await peer.pc.addIceCandidate(msg.cand)}catch{}
+      else if(peer.pendingIce.length<64)peer.pendingIce.push(msg.cand);
+    }
+  },
+  bindPeer(peer){
+    const{pc,dc}=peer;
+    peer.send=wrapChannel(dc,msg=>this.onPeerMsg(peer,msg));
+    let opened=false;
+    const onOpen=()=>{
+      if(opened)return;opened=true;
+      peer.state='open';
+      toast('P2Pで相手が接続しました');
+      render();
+      this.pushViews();
+    };
+    dc.onopen=onOpen;
+    if(dc.readyState==='open')onOpen();
+    const onLost=()=>{
+      if(!this.peers.has(peer.id))return;
+      const wasOpen=peer.state==='open';
+      this.dropPeer(peer.id,wasOpen);
+    };
+    dc.onclose=onLost;
+    pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState))onLost()};
+  },
+  async dropPeer(id,notify){
+    const peer=this.peers.get(id);
+    if(!peer)return;
+    this.peers.delete(id);
+    try{peer.dc?.close()}catch{}
+    try{peer.pc?.close()}catch{}
+    if(peer.token&&S?.phase==='lobby'){
+      try{await fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:peer.token})})}catch{}
+    }else if(notify&&S&&S.phase!=='lobby'&&S.phase!=='over'&&peer.lastMe!=null){
+      toast('P2P参加者の接続が切れました（再接続を待つか、AIに交代できます）');
+    }
+    render();
+  },
+  allowRate(peer){
+    const now=Date.now();
+    peer.reqTimes=(peer.reqTimes||[]).filter(t=>now-t<1000);
+    if(peer.reqTimes.length>=60)return false;
+    peer.reqTimes.push(now);
+    return true;
+  },
+  async onPeerMsg(peer,msg){
+    if(!msg||typeof msg!=='object'||Array.isArray(msg))return;
+    if(!this.allowRate(peer)){if(msg.t==='req'&&Number.isInteger(msg.id))peer.send({t:'res',id:msg.id,ok:false,error:'操作が速すぎます。少し待ってください'});return}
+    if(msg.t==='hello'){
+      if(typeof msg.token==='string'&&msg.token.length>0&&msg.token.length<=128&&msg.token!==token){
+        peer.token=msg.token;
+      }
+      this.pushViews();
+      return;
+    }
+    if(msg.t!=='req')return;
+    const{id,path,body}=msg;
+    if(!Number.isInteger(id))return;
+    const reply=(ok,data,error)=>peer.send({t:'res',id,ok,data,error});
+    try{
+      if(path==='/api/join'){
+        if(peer.token&&peer.lastMe!=null)return reply(false,null,'すでに参加しています');
+        const safeName=String(body?.name??'').slice(0,32);
+        const r=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:safeName})});
+        const d=await r.json();
+        if(!r.ok)return reply(false,null,d.error||'参加できませんでした');
+        peer.token=d.token;
+        reply(true,d);
+        this.pushViews();
+      }else if(path==='/api/leave'){
+        if(peer.token&&peer.token!==token){
+          await fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:peer.token})});
+          peer.token=null;peer.lastMe=null;
+        }
+        reply(true,{ok:true});
+        this.pushViews();
+      }else if(path==='/api/act'){
+        if(!peer.token||peer.token===token)return reply(false,null,'この対局に参加していません');
+        const safe={token:peer.token};
+        if(body&&typeof body==='object'&&!Array.isArray(body)){
+          for(const k of ACT_KEYS)if(Object.prototype.hasOwnProperty.call(body,k))safe[k]=body[k];
+        }
+        const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(safe)});
+        const d=await r.json();
+        if(!r.ok)return reply(false,null,d.error||'操作できませんでした');
+        reply(true,d);
+      }else if(path==='/api/pace'){
+        if(!peer.token||peer.token===token)return reply(false,null,'この対局に参加していません');
+        const r=await fetch('/api/pace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:peer.token,pace:body?.pace})});
+        const d=await r.json();
+        if(!r.ok)return reply(false,null,d.error||'操作できませんでした');
+        reply(true,d);
+      }else if(path==='/api/log'){
+        const r=await fetch('/api/log');
+        if(!r.ok){const d=await r.json().catch(()=>({}));return reply(false,null,d.error||'記録を取得できませんでした')}
+        const cd=r.headers.get('Content-Disposition')||'';
+        const m=cd.match(/filename="([^"]+)"/);
+        const text=await r.text();
+        reply(true,{filename:m?m[1]:'catan_log.json',text});
+      }else{
+        reply(false,null,'許可されていない操作です');
+      }
+    }catch{reply(false,null,'ホストとの通信でエラーが起きました')}
+  },
+  async pushViews(){
+    const open=this.openPeers();
+    if(!open.length)return;
+    if(this.pushing){this.pushAgain=true;return}
+    this.pushing=true;
+    try{
+      do{
+        this.pushAgain=false;
+        const targets=this.openPeers();
+        if(!targets.length)break;
+        const tokens={};for(const p of targets)tokens[p.id]=(p.token&&p.token!==token)?p.token:null;
+        const r=await fetch('/api/p2p/views',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tokens})});
+        if(!r.ok)break;
+        const d=await r.json();
+        for(const p of targets){
+          const v=d.views?.[p.id];
+          if(!v)continue;
+          if(v.phase==='lobby'&&v.me==null&&p.token)p.token=null;
+          p.lastMe=v.me;
+          p.send({t:'state',view:{...v,themes:[]}});
+        }
+      }while(this.pushAgain);
+    }catch{}finally{this.pushing=false}
+  },
+  onLocalState(d){
+    if(!d?.host)return;
+    if(this.on&&this.tab==='code'&&!this.relay&&this.relayState==='idle'&&(d.phase!=='lobby'||d.seats?.length))this.ensureStarted();
+    this.pushViews();
+  },
+  async createManualOffer(){
+    if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
+    this.pruneStalePeers();
+    if(this.peers.size>=MAX_PEERS){toast('接続できる人数の上限に達しています');return}
+    this.cancelManual();
+    const id='m-'+randStr(8,'0123456789abcdefghijklmnopqrstuvwxyz');
+    const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+    const dc=pc.createDataChannel('catan',{ordered:true});
+    this.manual={id,pc,dc,offerCode:'',busy:true,error:''};
+    this.manualAnswerInput='';
+    render();
+    try{
+      const offer=await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await gatherIce(pc);
+      if(!this.manual||this.manual.id!==id)return;
+      this.manual.offerCode=await packSignal('O',pc.localDescription);
+      this.manual.busy=false;
+    }catch(e){
+      if(this.manual?.id===id){this.manual.busy=false;this.manual.error='招待コードの作成に失敗しました'}
+    }
+    render();
+  },
+  async applyManualAnswer(){
+    const m=this.manual;
+    if(!m||!m.pc)return;
+    try{
+      const desc=await unpackSignal(this.manualAnswerInput,'A');
+      const peer={id:m.id,pc:m.pc,dc:m.dc,send:null,token:null,lastMe:null,state:'connecting',mode:'manual',sid:'',pendingIce:[],at:Date.now(),reqTimes:[]};
+      this.peers.set(peer.id,peer);
+      this.bindPeer(peer);
+      this.manual=null;this.manualAnswerInput='';
+      await peer.pc.setRemoteDescription(desc);
+      if(peer.state!=='open')toast('応答コードを受け付けました。接続を待っています…');
+      render();
+    }catch(e){toast(e.message||'応答コードを読み込めませんでした')}
+  },
+  cancelManual(){
+    if(this.manual){try{this.manual.dc?.close()}catch{}try{this.manual.pc?.close()}catch{}this.manual=null}
+    this.manualAnswerInput='';
+  },
+  closeAll(){
+    this.cancelManual();this.stopRelay();
+    for(const p of this.peers.values()){try{p.dc?.close()}catch{}try{p.pc?.close()}catch{}}
+    this.peers.clear();
+  }
+};
+
+/* ---------- P2P ゲスト（ホストブラウザへ直接接続） ---------- */
+const p2pGuest={
+  tab:'code',codeInput:'',status:'idle',statusText:'',
+  pc:null,dc:null,send:null,relay:null,crypto:null,connGen:0,helloTimer:null,connectTimer:null,
+  myPeerId:'',sid:'',pendingIce:[],
+  manualOfferInput:'',manualAnswerCode:'',manualBusy:false,
+  pendingReqs:new Map(),nextReqId:1,token:null,
+  init(){
+    try{
+      this.token=sessionStorage.getItem('catan-p2p-token')||null;
+      this.codeInput=sessionStorage.getItem('catan-p2p-room')||'';
+    }catch{}
+  },
+  setToken(t){
+    this.token=t||null;
+    try{t?sessionStorage.setItem('catan-p2p-token',t):sessionStorage.removeItem('catan-p2p-token')}catch{}
+  },
+  async pub(topic,obj){
+    if(!this.relay||!this.crypto)return;
+    try{const env=await sealSignal(this.crypto,topic,obj);this.relay?.publish(topic,env)}catch{}
+  },
+  async connectByCode(raw){
+    if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
+    const code=normCode(raw??this.codeInput);
+    if(code.length<4){toast('ルームコード（4文字以上）を入力してください');return}
+    this.codeInput=fmtCode(code);
+    try{sessionStorage.setItem('catan-p2p-room',this.codeInput)}catch{}
+    this.disconnect(false);
+    const gen=++this.connGen;
+    this.myPeerId=randStr(10,'0123456789abcdefghijklmnopqrstuvwxyz');
+    this.sid='';this.pendingIce=[];
+    this.status='relay';this.statusText='暗号化鍵を準備しています…';
+    render();
+    let ctx;
+    try{ctx=await deriveRoomCrypto(code)}catch(e){
+      if(gen!==this.connGen)return;
+      this.status='error';this.statusText=e.message||'暗号化機能が使えません';render();return;
+    }
+    if(gen!==this.connGen)return;
+    this.crypto=ctx;
+    this.statusText='リレーサーバーに接続しています…';
+    const hostTopic=`catan-p2p-v2/${ctx.topicId}/h`;
+    const myTopic=`catan-p2p-v2/${ctx.topicId}/p/${this.myPeerId}`;
+    let attempts=0;
+    const sendHello=()=>{
+      if(gen!==this.connGen||this.status!=='searching')return;
+      if(++attempts>15){
+        this.disconnect(false);
+        this.status='error';
+        this.statusText='ホストが見つかりませんでした。ルームコードとホストの待機画面を確認してください。';
+        render();return;
+      }
+      this.pub(hostTopic,{type:'hello',from:this.myPeerId});
+    };
+    this.relay=new RelayPool(brokerUrls(),[myTopic],(t,env)=>this.onEnvelope(gen,t,hostTopic,env),(st)=>{
+      if(gen!==this.connGen||this.status==='connected')return;
+      if(st==='ready'&&this.status==='relay'){
+        this.status='searching';this.statusText='ホストを探しています…';
+        setTimeout(sendHello,150);
+        clearInterval(this.helloTimer);
+        this.helloTimer=setInterval(sendHello,2000);
+        render();
+      }else if(st==='error'&&(this.status==='relay'||this.status==='searching')){
+        this.disconnect(false);
+        this.status='error';
+        this.statusText='リレーサーバーに接続できませんでした。「招待コード（中継なし）」タブをお試しください。';
+        render();
+      }
+    });
+    render();
+  },
+  async onEnvelope(gen,topic,hostTopic,env){
+    if(gen!==this.connGen||!this.crypto)return;
+    const msg=await openSignal(this.crypto,topic,env);
+    if(gen!==this.connGen||!msg)return;
+    this.onSignal(hostTopic,msg);
+  },
+  async onSignal(hostTopic,msg){
+    if(!msg||msg.from!=='host')return;
+    if(msg.type==='offer'){
+      if(typeof msg.sdp!=='string'||!msg.sdp.startsWith('v=0')||msg.sdp.length>MAX_SIGNAL_IN)return;
+      if(typeof msg.sid!=='string'||!PEER_ID_RE.test(msg.sid))return;
+      if(this.pc&&this.sid===msg.sid)return;
+      clearInterval(this.helloTimer);this.helloTimer=null;
+      try{this.pc?.close()}catch{}
+      this.sid=msg.sid;this.pendingIce=[];
+      this.status='connecting';this.statusText='ホストとP2P接続を確立しています…';
+      const pc=this.pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+      pc.ondatachannel=ev=>this.bindChannel(ev.channel);
+      pc.onicecandidate=e=>{if(e.candidate&&this.relay)this.pub(hostTopic,{type:'ice',from:this.myPeerId,sid:this.sid,cand:e.candidate.toJSON()})};
+      pc.onconnectionstatechange=()=>this.onPcState(pc);
+      clearTimeout(this.connectTimer);
+      this.connectTimer=setTimeout(()=>{
+        if(this.status==='connecting'){
+          this.disconnect(false);
+          this.status='error';
+          this.statusText='P2P接続がタイムアウトしました。ネットワーク環境によっては直接接続できない場合があります。';
+          render();
+        }
+      },20000);
+      try{
+        await pc.setRemoteDescription({type:'offer',sdp:msg.sdp});
+        for(const c of this.pendingIce)try{await pc.addIceCandidate(c)}catch{}
+        this.pendingIce=[];
+        const ans=await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await this.pub(hostTopic,{type:'answer',from:this.myPeerId,sid:this.sid,sdp:ans.sdp});
+      }catch{
+        this.disconnect(false);
+        this.status='error';this.statusText='接続の交渉に失敗しました。もう一度お試しください。';
+      }
+      render();
+    }else if(msg.type==='ice'&&validCandidate(msg.cand)){
+      if(this.sid&&msg.sid&&msg.sid!==this.sid)return;
+      if(this.pc?.remoteDescription)try{await this.pc.addIceCandidate(msg.cand)}catch{}
+      else if(this.pendingIce.length<64)this.pendingIce.push(msg.cand);
+    }
+  },
+  async createManualAnswer(){
+    if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
+    let desc;
+    try{desc=await unpackSignal(this.manualOfferInput,'O')}catch(e){toast(e.message||'招待コードを読み込めませんでした');return}
+    this.disconnect(false);
+    this.manualBusy=true;this.manualAnswerCode='';
+    this.status='connecting';this.statusText='応答コードを作っています…';
+    render();
+    try{
+      const pc=this.pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+      pc.ondatachannel=ev=>this.bindChannel(ev.channel);
+      pc.onconnectionstatechange=()=>this.onPcState(pc);
+      await pc.setRemoteDescription(desc);
+      const ans=await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await gatherIce(pc);
+      if(this.pc!==pc)return;
+      this.manualAnswerCode=await packSignal('A',pc.localDescription);
+      this.manualBusy=false;
+      this.statusText='応答コードをホストに送って、接続されるのを待っています…';
+    }catch{
+      this.disconnect(false);
+      this.manualBusy=false;this.status='error';
+      this.statusText='応答コードの作成に失敗しました。招待コードを確認してください。';
+    }
+    render();
+  },
+  bindChannel(dc){
+    this.dc=dc;
+    this.send=wrapChannel(dc,msg=>this.onMessage(msg));
+    let opened=false;
+    const onOpen=()=>{
+      if(opened)return;opened=true;
+      clearInterval(this.helloTimer);clearTimeout(this.connectTimer);
+      this.relay?.close();this.relay=null;this.crypto=null; // 接続完了後はリレー不要
+      this.manualAnswerCode='';this.manualOfferInput='';
+      this.status='connected';this.statusText='ホストとP2P接続中';
+      this.send({t:'hello',token:this.token});
+      render();
+    };
+    dc.onopen=onOpen;
+    if(dc.readyState==='open')onOpen();
+    dc.onclose=()=>this.onClosed();
+  },
+  onPcState(pc){
+    if(this.pc!==pc)return;
+    if(pc.connectionState==='failed'){
+      if(this.status==='connected')this.onClosed();
+      else{
+        this.disconnect(false);
+        this.status='error';
+        this.statusText='直接P2P接続が確立できませんでした。別のネットワークや手動コードをお試しください。';
+        render();
+      }
+    }
+  },
+  onClosed(){
+    if(this.status!=='connected')return;
+    this.rejectAll('ホストとのP2P接続が切れました');
+    this.status='disconnected';this.statusText='ホストとのP2P接続が切れました';
+    toast('ホストとのP2P接続が切れました');
+    render();
+  },
+  onMessage(msg){
+    if(!msg||typeof msg!=='object'||Array.isArray(msg))return;
+    if(msg.t==='state'&&msg.view){
+      const view=sanitizeView(msg.view);
+      if(!view)return;
+      view.at=Date.now();
+      if(view.phase==='lobby'&&view.me==null&&this.token)this.setToken(null);
+      enqueueState(view);
+    }else if(msg.t==='res'){
+      const p=this.pendingReqs.get(msg.id);
+      if(!p)return;
+      this.pendingReqs.delete(msg.id);clearTimeout(p.timer);
+      if(msg.ok)p.resolve(msg.data);
+      else p.reject(new Error(String(msg.error||'操作できませんでした').slice(0,200)));
+    }
+  },
+  request(path,body){
+    if(!this.dc||this.dc.readyState!=='open'||!this.send)return Promise.reject(new Error('ホストとP2P接続されていません'));
+    const id=this.nextReqId++;
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{this.pendingReqs.delete(id);reject(new Error('ホストからの応答がありません'))},12000);
+      this.pendingReqs.set(id,{resolve,reject,timer});
+      this.send({t:'req',id,path,body});
+    });
+  },
+  rejectAll(reason){
+    for(const p of this.pendingReqs.values()){clearTimeout(p.timer);p.reject(new Error(reason))}
+    this.pendingReqs.clear();
+  },
+  disconnect(clearView=true){
+    this.connGen++;
+    clearInterval(this.helloTimer);this.helloTimer=null;
+    clearTimeout(this.connectTimer);this.connectTimer=null;
+    this.relay?.close();this.relay=null;this.crypto=null;
+    this.rejectAll('接続を終了しました');
+    try{this.dc?.close()}catch{}
+    try{this.pc?.close()}catch{}
+    this.dc=null;this.pc=null;this.send=null;
+    this.manualBusy=false;
+    if(clearView){this.status='idle';this.statusText='';this.manualAnswerCode='';S=null;lastGame=null;resetting=false;editing=false}
+  }
+};
+p2pGuest.init();p2pHost.resume();
 
 /* ---------- 通信 ---------- */
 async function post(path,body){
   if(busy)return null;
   busy=true;
   try{
+    if(netMode==='p2p-guest'){
+      return await p2pGuest.request(path,body);
+    }
     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
     if(!r.ok){toast(d.error==='not found'?'サーバーが古いので使えません。PowerShellで Ctrl+C を押し、起動し直してください':d.error||'操作できませんでした');return null}
     return d;
-  }catch{toast('サーバーにつながりません。PowerShellの画面を確かめてください');return null}
-  finally{busy=false}
+  }catch(e){
+    toast(netMode==='p2p-guest'?(e.message||'ホストにつながりません'):'サーバーにつながりません。PowerShellの画面を確かめてください');
+    return null;
+  }finally{busy=false}
 }
-const act=(what,more={})=>post('/api/act',{token,do:what,...more});
+const act=(what,more={})=>post('/api/act',{token:activeToken(),do:what,...more});
 let movedAt=0;
 const move=key=>{movedAt=performance.now();mode=null;sel=null;card=null;yop=[];return act('move',{key})};
 let toastTimer;
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,4200)}
-let poll=null;
+let poll=null,applyingState=false,queuedState=null;
+async function applyState(d){
+  if(!S||d.version!==S.version||d.me!==S.me){
+    const old=S;
+    if(isNewRoll(old,d)){await rollDice(d);if(S!==old)return}
+    S=d;update(old);
+  }
+}
+async function enqueueState(d){
+  queuedState=d;
+  if(applyingState)return;
+  applyingState=true;
+  try{
+    while(queuedState){
+      const next=queuedState;queuedState=null;
+      await applyState(next);
+    }
+  }finally{applyingState=false}
+}
+let loopGen=0;
 async function loop(){
+  const gen=++loopGen;
+  let first=true;
   for(;;){
+    if(gen!==loopGen||netMode!=='local')return;
     poll=new AbortController();
     try{
       const r=await fetch(`/api/state?since=${S?S.version:0}&token=${encodeURIComponent(token||'')}`,{signal:poll.signal});
-      if(!r.ok)throw 0;
-      const d=await r.json();d.at=Date.now();
-      if(!S||d.version!==S.version||d.me!==S.me){
-        const old=S;
-        if(isNewRoll(old,d)){await rollDice(d);if(S!==old)continue}
-        S=d;update(old);
+      if(first&&(r.status===404||r.status===405)){
+        hasLocalServer=false;netMode='p2p-guest';render();return;
       }
+      if(!r.ok)throw 0;
+      first=false;
+      const d=await r.json();d.at=Date.now();
+      if(gen!==loopGen||netMode!=='local')return;
+      localThemes=d.themes||[];
+      p2pHost.onLocalState(d);
+      await applyState(d);
     }catch(e){
       if(e&&e.name==='AbortError')continue;
+      if(gen!==loopGen||netMode!=='local')return;
+      if(first){
+        hasLocalServer=false;netMode='p2p-guest';render();return;
+      }
       if(S)toast('サーバーとの接続を待っています…');
       await new Promise(f=>setTimeout(f,1500));
     }
   }
 }
+function switchNetMode(next){
+  if(next==='local'&&!hasLocalServer)return;
+  if(next===netMode)return;
+  if(next==='p2p-guest'){
+    poll?.abort();loopGen++;
+    S=null;lastGame=null;resetting=false;editing=false;
+    netMode='p2p-guest';
+  }else{
+    p2pGuest.disconnect(true);
+    netMode='local';S=null;lastGame=null;
+    loop();
+  }
+  render();
+}
+addEventListener('beforeunload',e=>{
+  if(p2pHost.openPeers().length>0){e.preventDefault();e.returnValue=''}
+});
 
 /* ---------- サイコロの演出 ---------- */
 // サイコロが止まるまで新しい状態を画面に出さない（出目や増えたカードが先に見えないように）
@@ -363,7 +1422,10 @@ async function rollDice(d){
   const stay=fast?450:1000;
   rollTimers=[setTimeout(()=>e.classList.add('out'),stay),setTimeout(()=>{e.hidden=true},stay+400)];
 }
-function saveToken(t){token=t;try{t?localStorage.setItem('catan-token',t):localStorage.removeItem('catan-token')}catch{}S=null;poll?.abort()}
+function saveToken(t){
+  if(netMode==='p2p-guest'){p2pGuest.setToken(t);return}
+  token=t;try{t?localStorage.setItem('catan-token',t):localStorage.removeItem('catan-token')}catch{}S=null;poll?.abort();
+}
 
 function update(old){
   if(S.phase!=='lobby'){
@@ -428,12 +1490,13 @@ async function loadArt(url){
     ART[url]=id;render();
   }catch{} // 読めない画像のところは、シンプルな色のまま
 }
-const themeOf=id=>S.themes?.find(t=>t.id===id)||null;
+const themeOf=id=>(S?.themes||localThemes)?.find(t=>t.id===id)||null;
 function themePicker(){
+  const list=S?.themes||localThemes||[];
   const now=themeOf(form.theme)?form.theme:'',kinds=['wood','brick','sheep','wheat','ore','desert'];
   const sample=t=>`<svg viewBox="-.95 -1.05 6.15 3.6" aria-hidden="true">${kinds.map((r,i)=>{const id=art(t,r),x=(i%3)*1.732+(i>2?.866:0),y=i>2?1.5:0;
     return`<g transform="translate(${x} ${y})">${id?`<use href="#${id}"/>`:`<polygon points="0,-1 .866,-.5 .866,.5 0,1 -.866,.5 -.866,-.5" fill="var(--${r})" stroke="#efe4c4" stroke-width=".07"/>`}</g>`}).join('')}</svg>`;
-  return`<div class="themes">${[{id:''},...S.themes].map(t=>`<button data-k="theme:${esc(t.id)}" class="${t.id===now?'on':''}" aria-pressed="${t.id===now}">${sample(t)}<span>${t.id?esc(t.id):'シンプル'}</span></button>`).join('')}</div>`;
+  return`<div class="themes">${[{id:''},...list].map(t=>`<button data-k="theme:${esc(t.id)}" class="${t.id===now?'on':''}" aria-pressed="${t.id===now}">${sample(t)}<span>${t.id?esc(t.id):'シンプル'}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- 設定 ---------- */
@@ -441,9 +1504,24 @@ function themePicker(){
 const gear=()=>`<button class="gear" data-k="settings" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.6"/>${Array.from({length:8},(_,i)=>`<path stroke-width="3.2" d="M12 5.2V2.2" transform="rotate(${i*45} 12 12)"/>`).join('')}</svg></button>`;
 const PACES=[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']];
 // 席を作る前は始める画面の選択（form.pace）、作ったあとはサーバーの値を使う
-const roomOpen=()=>S.phase!=='lobby'||S.seats?.length>0;
+const roomOpen=()=>!!S&&(S.phase!=='lobby'||S.seats?.length>0);
 const paceNow=()=>roomOpen()&&!resetting?S.pace:form.pace;
-const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div>${S.me!=null||S.host?`<section style="margin-bottom:16px"><h3>AIの速さ</h3><div class="row">${PACES.map(([k,l])=>`<button data-k="pace:${k}" class="${paceNow()===k?'on':''}" aria-pressed="${paceNow()===k}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">対局している全員に効きます。対局中に変えると、すぐに変わります。</p></section>`:''}<section style="margin-bottom:16px"><h3>思考時間</h3><div class="row">${[['on','表示する'],['off','表示しない']].map(([k,l])=>`<button data-k="clock:${k}" class="${clock===(k==='on')?'on':''}" aria-pressed="${clock===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">得点の欄に、番ごとの時間と合計を出します。終わった番の時間は「記録」にも出ます。AIは計算にかかった時間です。この端末だけの設定です。</p></section><section style="margin-bottom:16px"><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${S.themes?.length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>`;
+const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div>${S&&(S.me!=null||S.host)?`<section><h3>AIの速さ</h3><div class="row">${PACES.map(([k,l])=>`<button data-k="pace:${k}" class="${paceNow()===k?'on':''}" aria-pressed="${paceNow()===k}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">対局している全員に効きます。対局中に変えると、すぐに変わります。</p></section>`:''}<section><h3>思考時間</h3><div class="row">${[['on','表示する'],['off','表示しない']].map(([k,l])=>`<button data-k="clock:${k}" class="${clock===(k==='on')?'on':''}" aria-pressed="${clock===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">得点の欄に、番ごとの時間と合計を出します。終わった番の時間は「記録」にも出ます。AIは計算にかかった時間です。この端末だけの設定です。</p></section><section><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${(S?.themes||localThemes).length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>${p2pSettingsSection()}`;
+function p2pSettingsSection(){
+  let h='<section><h3>P2P対戦</h3>';
+  if(netMode==='p2p-guest'){
+    const st=p2pGuest.status==='connected'?'ホストとP2P接続中です':p2pGuest.statusText||'未接続';
+    h+=`<div class="p2p-stat"><span class="p2p-dot ${p2pGuest.status==='connected'?'ok':p2pGuest.status==='error'||p2pGuest.status==='disconnected'?'err':'wait'}"></span><span>${esc(st)}</span></div>`;
+    if(p2pGuest.codeInput)h+=`<p class="mut">ルームコード：<b>${esc(p2pGuest.codeInput)}</b></p>`;
+    if(p2pGuest.status!=='idle')h+=`<div class="row" style="margin-top:8px">${btn('p2p-disc','P2P接続を切る')}</div>`;
+  }else if(S?.host){
+    h+=p2pHostPanel(true);
+    if(p2pHost.on)h+=`<div class="row" style="margin-top:8px">${btn('p2p-host-off','新しい参加の受付をやめる')}</div>`;
+  }
+  h+=`<details id="broker-details" ${brokerDetailsOpen?'open':''} style="margin-top:10px"><summary class="mut">詳細：シグナリング中継サーバー設定</summary><div style="margin-top:8px"><label for="p2p-brokers" style="display:block;font-size:13px;font-weight:700;margin-bottom:4px">MQTT over WebSocket URL（空欄で既定）</label><input id="p2p-brokers" value="${esc(customBrokers)}" placeholder="wss://broker.emqx.io:8084/mqtt"><div class="row" style="margin-top:6px">${btn('p2p-save-brokers','保存して反映')}${customBrokers?btn('p2p-reset-brokers','既定に戻す'):''}</div><p class="mut" style="margin-top:4px">複数指定する場合はカンマまたはスペースで区切ります。対局データ自体はWebRTCで直接P2P通信されます。</p></div></details>`;
+  return h+'</section>';
+}
+let brokerDetailsOpen=false;
 
 /* ---------- 盤 ---------- */
 function layout(B){
@@ -530,7 +1608,7 @@ function actions(){
   const open=seated&&(ui.hand||S.phase==='discard'&&S.actor===S.me); // 捨て札のときは必ず開く
   let h=seated?`<button class="handtab" data-k="hand" aria-expanded="${open}">手札 ${S.players[S.me].cards}枚${S.players[S.me].devs?`・発展 ${S.players[S.me].devs}枚`:''} <span aria-hidden="true">${open?'▼':'▲'}</span></button>`:'';
   h+=`<div class="bar"><div class="say" aria-live="polite">${status()}</div>`;
-  if(over)h+=`<a href="/api/log" download><button tabindex="-1">記録（JSON）を保存</button></a>${S.host?btn('again','次の対局を用意','go'):''}`;
+  if(over)h+=`${netMode==='p2p-guest'?btn('p2p-log','記録（JSON）を保存'):'<a href="/api/log" download><button tabindex="-1">記録（JSON）を保存</button></a>'}${S.host?btn('again','次の対局を用意','go'):''}`;
   if(seated&&S.turn!==S.me&&S.players[S.turn].ai&&S.phase!=='setup'&&!over&&S.nego!==false)
     h+=S.hold===S.me?'<span class="mut">AIを最大90秒止めています</span>'+btn('hold:0','待つのをやめる','on'):S.hold!=null?`<span class="mut">${P(S.hold)}が交渉を考えています</span>`:btn('hold:1','待った（交渉を考える）');
   if(mine&&S.rolled){
@@ -600,14 +1678,15 @@ try{clock=localStorage.getItem('catan-clock')!=='off'}catch{}
 const mmss=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=n=>String(n).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(s%60)};
 const span=(s,ai)=>ai&&s<60?(Math.floor(s*10)/10).toFixed(1)+'秒':mmss(s); // AIは計算の時間だけで短いので、小数で出す
 function clockText(i){
-  const{time:[turn,total],ai}=S.players[i],more=S.clock.includes(i)?Math.max(0,Date.now()-S.at)/1000:0,now=i===S.turn&&S.phase!=='over';
+  const{time:[turn,total],ai}=S.players[i],more=S.clock.includes(i)&&!(netMode==='p2p-guest'&&p2pGuest.status!=='connected')?Math.max(0,Date.now()-S.at)/1000:0,now=i===S.turn&&S.phase!=='over';
   return(turn==null?'':`${now?'この番':'前の番'} ${span(turn+(i===S.turn?more:0),ai)}　`)+`合計 ${span(total+more,ai)}`;
 }
 setInterval(()=>{if(S?.clock)document.querySelectorAll('[data-clock]').forEach(e=>{const t=clockText(+e.dataset.clock);if(e.textContent!==t)e.textContent=t})},250);
 
 /* ---------- プレイヤー ---------- */
+const safeColor=c=>COLOR_RE.test(String(c||''))?String(c):'#888888';
 function players(){
-  return S.players.map((p,i)=>`<div class="pl ${i===S.me?'me':''} ${i===S.turn&&S.phase!=='over'?'turn':''}"><span class="dot" style="background:${p.color}"></span><span class="nm" title="${esc(p.name)}">${esc(p.name)}${i===S.me?'<span class="you">（あなた）</span>':''}</span><span class="vp">${p.vp}点</span><span class="st"><span>手札${p.cards}${p.hand?'':backs(p.cards)}</span><span>発展${p.devs}</span><span class="${p.hasArmy?'has':''}">騎士${p.knights}</span><span class="${p.hasRoad?'has':''}">道${p.road}</span>${clock&&p.time?`<span class="clock ${S.clock.includes(i)?'run':''}" data-clock="${i}">${clockText(i)}</span>`:''}${p.hand&&i!==S.me?`<span>${chips(p.hand)}</span>`:''}${S.host&&!p.ai&&i!==S.me&&S.phase!=='over'?btn('rep:'+i,'AIに交代','link'):''}</span></div>`).join('');
+  return S.players.map((p,i)=>`<div class="pl ${i===S.me?'me':''} ${i===S.turn&&S.phase!=='over'?'turn':''}"><span class="dot" style="background:${safeColor(p.color)}"></span><span class="nm" title="${esc(p.name)}">${esc(p.name)}${i===S.me?'<span class="you">（あなた）</span>':''}</span><span class="vp">${p.vp}点</span><span class="st"><span>手札${p.cards}${p.hand?'':backs(p.cards)}</span><span>発展${p.devs}</span><span class="${p.hasArmy?'has':''}">騎士${p.knights}</span><span class="${p.hasRoad?'has':''}">道${p.road}</span>${clock&&p.time?`<span class="clock ${S.clock.includes(i)?'run':''}" data-clock="${i}">${clockText(i)}</span>`:''}${p.hand&&i!==S.me?`<span>${chips(p.hand)}</span>`:''}${S.host&&!p.ai&&i!==S.me&&S.phase!=='over'?btn('rep:'+i,'AIに交代','link'):''}</span></div>`).join('');
 }
 
 /* ---------- 交渉 ---------- */
@@ -740,7 +1819,7 @@ function say(html,good,ms){
 function pop(e){
   if(e.type==='roll'||document.hidden)return; // 出目は中央の演出で見せる。裏にしていた間の分は、あとからまとめて出さない
   const t=line(e),box=$('#feed');if(!t)return;
-  const d=document.createElement('div');d.className='pop';d.innerHTML=`<span class="dot" style="flex:none;background:${S.players[e.actor]?.color||'transparent'}"></span><span>${t}</span>`;
+  const d=document.createElement('div');d.className='pop';d.innerHTML=`<span class="dot" style="flex:none;background:${S.players[e.actor]?safeColor(S.players[e.actor].color):'transparent'}"></span><span>${t}</span>`;
   box.append(d);
   while(box.children.length>(innerWidth<=700?3:4))box.firstChild.remove();
   setTimeout(()=>d.classList.add('out'),5000);setTimeout(()=>d.remove(),5300);
@@ -889,21 +1968,94 @@ ${touching?'<p style="color:var(--go);font-weight:700">6と8のタイルが隣�
 ${gaps.length?`<p class="mut">まだ置いていないもの：${gaps.join('、')}</p>`:''}</div></div></main>`;
 }
 
+/* ---------- P2P 招待・参加UI ---------- */
+function p2pHostPanel(compact=false){
+  if(!p2pHost.on)return`<p class="mut">離れた場所の人と、ブラウザどうしで直接つないで対局できます。ルームコードは短くてかんたんですが、相手を探すときに外部の公開中継サーバーを使います。招待コードは長いコードを送り合う代わりに、中継を使いません。どちらも、接続の準備で公開サーバー（STUN）と通信し、つながった相手にはあなたのIPアドレスが見えます。知っている人とだけ使ってください。</p><div class="row" style="margin-top:8px">${btn('p2p-host-on:code','ルームコードで招待','go')}${btn('p2p-host-on:manual','招待コードで招待（中継なし）')}</div>`;
+  const peers=p2pHost.openPeers().length;
+  const joining=[...p2pHost.peers.values()].filter(p=>p.state==='connecting').length;
+  const connText=`P2P接続中：${peers}人`+(joining?`（接続中：${joining}人）`:'');
+  const st=p2pHost.relayState;
+  const dotCls=st==='ready'?'ok':st==='connecting'?'wait':st==='error'?'err':'';
+  const stLabel={
+    idle:`待機していません（${connText}）`,
+    connecting:`中継サーバーに接続中…（${connText}）`,
+    ready:`オンライン待機中・暗号化済（${connText}）`,
+    error:p2pHost.relayErr||`リレーに接続できませんでした（${connText}／下の「招待コード（中継なし）」を使ってください）`
+  }[st]||'';
+  let h=`<div class="subtabs">${btn('p2p-htab:code','ルームコード（自動）',p2pHost.tab==='code'?'on':'')}${btn('p2p-htab:manual','招待コード（中継なし）',p2pHost.tab==='manual'?'on':'')}</div>`;
+  if(p2pHost.tab==='code'){
+    const code=fmtCode(p2pHost.initCode());
+    h+=`<div class="p2p-code-box"><span class="p2p-code" aria-label="ルームコード ${esc(code)}">${esc(code)}</span><div class="row">${btn('p2p-copy-room','コピー','go')}${btn('p2p-regen','作り直す')}</div></div>`;
+    h+=`<div class="p2p-stat"><span class="p2p-dot ${dotCls}"></span><span>${esc(stLabel)}</span></div>`;
+    if(!compact)h+=`<p class="mut">相手は <b>catan_table.html</b> をブラウザで直接開くか、自分の画面の「P2Pで参加する」からこのコードを入力してください。接続後はブラウザ同士で直接通信します。</p>`;
+  }else{
+    const m=p2pHost.manual;
+    h+=`<div class="p2p-stat"><span class="p2p-dot ${peers?'ok':joining?'wait':''}"></span><span>${esc(connText)}（中継を使わず、1人ずつ接続します）</span></div>`;
+    h+=`<div class="p2p-step"><div class="row"><b>1. 招待コードを作って相手へ送る</b>${btn('p2p-mk-offer',m?.offerCode?'別の人用に作り直す':'招待コードを作る','go',!!m?.busy)}</div>`;
+    if(m?.busy)h+='<p class="mut" style="margin-top:6px">接続情報を集めています…</p>';
+    else if(m?.error)h+=`<p style="color:var(--go);margin-top:6px">${esc(m.error)}</p>`;
+    else if(m?.offerCode){
+      h+=`<textarea class="p2p-ta" readonly aria-label="ホストの招待コード">${esc(m.offerCode)}</textarea><div class="row">${btn('p2p-copy-offer','招待コードをコピー','go')}${btn('p2p-cancel-manual','取り消す')}</div>`;
+      h+=`</div><div class="p2p-step"><label for="p2p-ans-in" style="display:block;font-weight:700;margin-bottom:4px">2. 相手から届いた応答コードを貼り付けて接続</label><textarea id="p2p-ans-in" class="p2p-ta" placeholder="CATAN1A-...">${esc(p2pHost.manualAnswerInput)}</textarea><div class="row">${btn('p2p-apply-ans','接続する','go',!p2pHost.manualAnswerInput.trim())}</div>`;
+    }
+    h+='</div>';
+  }
+  return h;
+}
+function guestLobby(){
+  let h='<div class="lobby"><div class="top"><div><h1>カタンの卓</h1><p class="sub">離れた人ともブラウザ同士（P2P）で直接対戦できます。</p></div>'+gear()+'</div>';
+  if(hasLocalServer)h+=`<div class="mode-tabs">${btn('net:local','部屋を作る（ホスト）')}${btn('net:p2p-guest','P2Pで参加する（ゲスト）','on')}</div>`;
+  else h+='<p class="sub" style="font-size:13px">ゲスト参加モードで開いています（新しく部屋を作るには <code>play_catan.py</code> を起動してください）。</p>';
+  const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
+  const busyConn=['relay','searching','connecting'].includes(p2pGuest.status);
+  const dotCls=p2pGuest.status==='connected'?'ok':busyConn?'wait':(p2pGuest.status==='error'||p2pGuest.status==='disconnected')?'err':'';
+  h+=`<div class="panel"><h2>ホストに接続する</h2>${nameField}`;
+  h+=`<div class="subtabs">${btn('p2p-gtab:code','ルームコード（自動）',p2pGuest.tab==='code'?'on':'')}${btn('p2p-gtab:manual','招待コード（中継なし）',p2pGuest.tab==='manual'?'on':'')}</div>`;
+  if(p2pGuest.tab==='code'){
+    h+=`<div class="field"><label for="p2p-room">ホストのルームコード</label><input id="p2p-room" class="p2p-input" maxlength="24" value="${esc(p2pGuest.codeInput)}" autocomplete="off" placeholder="例: K7M4-P9Q2-W3X8"></div>`;
+    h+=`<div class="row">${btn('p2p-connect','接続する','go',busyConn)}${busyConn?btn('p2p-disc','中止する'):''}</div>`;
+  }else{
+    h+=`<div class="p2p-step"><label for="p2p-offer-in" style="display:block;font-weight:700;margin-bottom:4px">1. ホストから届いた招待コードを貼り付け</label><textarea id="p2p-offer-in" class="p2p-ta" placeholder="CATAN1O-...">${esc(p2pGuest.manualOfferInput)}</textarea><div class="row">${btn('p2p-mk-ans','応答コードを作る','go',p2pGuest.manualBusy||!p2pGuest.manualOfferInput.trim())}${p2pGuest.manualAnswerCode?btn('p2p-disc','やり直す'):''}</div></div>`;
+    if(p2pGuest.manualAnswerCode){
+      h+=`<div class="p2p-step"><b>2. この応答コードをホストへ送ってください</b><textarea class="p2p-ta" readonly aria-label="ゲストの応答コード">${esc(p2pGuest.manualAnswerCode)}</textarea><div class="row">${btn('p2p-copy-ans','応答コードをコピー','go')}</div><p class="mut" style="margin-top:6px">ホストが応答コードを入力すると、自動で参加画面へ進みます。</p></div>`;
+    }
+  }
+  if(p2pGuest.statusText)h+=`<div class="p2p-stat" style="margin-top:10px"><span class="p2p-dot ${dotCls}"></span><span>${esc(p2pGuest.statusText)}</span></div>`;
+  h+='</div></div>';
+  return h;
+}
+function guestBanner(){
+  if(netMode!=='p2p-guest'||!S||p2pGuest.status==='connected')return'';
+  const busyConn=['relay','searching','connecting'].includes(p2pGuest.status);
+  const canRetry=normCode(p2pGuest.codeInput).length>=4;
+  if(busyConn)return`<div class="p2p-banner" role="status"><span>${esc(p2pGuest.statusText||'再接続しています…')}</span>${btn('p2p-disc','中止して参加画面へ')}</div>`;
+  return`<div class="p2p-banner" role="alert"><b>${esc(p2pGuest.statusText||'ホストとのP2P接続が切れました')}</b>${canRetry?btn('p2p-connect','同じコードで再接続','go'):''}${btn('p2p-disc','参加画面に戻る')}</div>`;
+}
+
 /* ---------- 参加画面 ---------- */
 function lobby(){
+  if(netMode==='p2p-guest'&&!S)return guestLobby();
   const list=S.seats||[],waiting=list.length>0,free=list.some(s=>!s.ready);
   let h='<div class="lobby"><div class="top"><div><h1>カタンの卓</h1><p class="sub">NegiBot2と、または部のみんなと対局します。</p></div>'+gear()+'</div>';
+  if(hasLocalServer&&S.host&&(!waiting||resetting))h+=`<div class="mode-tabs">${btn('net:local','部屋を作る（ホスト）','on')}${btn('net:p2p-guest','P2Pで参加する（ゲスト）')}</div>`;
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
   if(waiting){
     h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
-    if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">ほかの人は、同じWi-Fiにつないだ端末でこのアドレスを開いてください。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
-    else if(S.host)h+='<p style="margin-top:10px">ほかの端末から参加するには、PowerShellで Ctrl+C を押し、<b>--lan</b> を付けて起動し直してください。</p>';
+    if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">同じWi-Fiの人はこちらのアドレスでも参加できます。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
     h+='</div>';
+    if(S.host)h+=`<div class="panel"><h2>離れた人を招待（P2P）</h2>${p2pHostPanel(false)}</div>`;
     if(S.me==null&&free)h+=`<div class="panel">${nameField}${btn('join','参加する','go')}</div>`;
+    if(netMode==='p2p-guest'){
+      h+=`<div class="row">${S.me!=null?btn('p2p-leave','席を空ける'):''}${btn('p2p-disc','P2P接続を切る')}</div>`;
+    }
     if(S.host)h+=`<div>${btn('reset','席を作り直す')}</div>`;
     if(!resetting)return h+'</div>';
   }
-  if(!S.host)return h+'<div class="panel"><p>対局の準備ができるのを待っています。</p></div></div>';
+  if(!S.host){
+    h+='<div class="panel"><p>対局の準備ができるのを待っています。</p>';
+    if(netMode==='p2p-guest')h+=`<div class="row" style="margin-top:10px">${btn('p2p-disc','P2P接続を切る')}</div>`;
+    return h+'</div></div>';
+  }
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
   h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
@@ -913,24 +2065,36 @@ let resetting=false;
 
 /* ---------- 描画 ---------- */
 function render(){
-  if(!S)return;
-  const key=document.activeElement?.dataset?.k||document.activeElement?.dataset?.spot,typing=document.activeElement?.id==='name';
-  const cursor=typing?document.activeElement.selectionStart:0,root=$('#root'),tops={},before=seen();
+  if(!S&&netMode!=='p2p-guest')return;
+  const activeEl=document.activeElement;
+  const key=activeEl?.dataset?.k||activeEl?.dataset?.spot;
+  const editId=(activeEl&&(activeEl.tagName==='INPUT'||activeEl.tagName==='TEXTAREA')&&activeEl.id)?activeEl.id:null;
+  const selStart=editId?activeEl.selectionStart:0,selEnd=editId?activeEl.selectionEnd:0;
+  const root=$('#root'),tops={},before=seen();
   document.querySelectorAll('[data-scroll]').forEach(e=>{tops[e.dataset.scroll]=e.scrollTop});
-  if(S.nego===false&&ui.side==='nego')ui.side=null; // 前の対局で開いたままだった交渉のタブ
-  if(S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=editing&&S.frame?editor():lobby()}
-  else root.innerHTML=`<main class="game ${ui.side?'open':''}"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span>発展カードの山 ${S.deck}</span>${S.nego===false?'<br> <span>交渉なしの対局</span>':''}${S.open?'<br> <span>手札公開の対局</span>':''}</div></div>${ui.side?side():notices()}<nav class="rail" aria-label="得点とタブ">${rail()}</nav>${actions()}${useSpot()}</main>`;
+  if(S?.nego===false&&ui.side==='nego')ui.side=null; // 前の対局で開いたままだった交渉のタブ
+  if(!S||S.phase==='lobby'||resetting){$('#roll').hidden=true;root.innerHTML=(S&&editing&&S.frame?editor():lobby())+guestBanner()}
+  else root.innerHTML=`<main class="game ${ui.side?'open':''}"><div class="boardbox" id="boardbox">${board()}${S.dice?`<div class="dice" role="img" aria-label="サイコロ ${S.dice[0]}と${S.dice[1]}、合計${S.dice[0]+S.dice[1]}">${S.dice.map((n,i)=>face(n,i)).join('')}</div>`:''}<div class="bankinfo">銀行 ${S.bank.map((k,r)=>RN[r]+k).join(' ')}<br> <span>発展カードの山 ${S.deck}</span>${S.nego===false?'<br> <span>交渉なしの対局</span>':''}${S.open?'<br> <span>手札公開の対局</span>':''}</div></div>${ui.side?side():notices()}<nav class="rail" aria-label="得点とタブ">${rail()}</nav>${actions()}${useSpot()}</main>${guestBanner()}`;
   placeFeed();placeUse();placeTile();startSlide(before);runSlide();
   document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open)box.innerHTML=settings();
-  if(typing&&$('#name')){$('#name').focus();$('#name').setSelectionRange(cursor,cursor)}
+  if(editId&&$('#'+editId)){const el=$('#'+editId);el.focus();try{el.setSelectionRange(selStart,selEnd)}catch{}}
   else if(key)[...(box.open?box:document).querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
-  const need=S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
+  const need=S&&S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
   document.title=(need?'● ':'')+'カタンの卓';
 }
-document.addEventListener('toggle',e=>{if(e.target.id==='done')detailsOpen=e.target.open},true);
-document.addEventListener('input',e=>{if(e.target.id==='name'){form.name=e.target.value;try{localStorage.setItem('catan-name',form.name)}catch{}}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.use')&&!$('#settings').open){card=sel=null;yop=[];return render()}
+document.addEventListener('toggle',e=>{if(e.target.id==='done')detailsOpen=e.target.open;if(e.target.id==='broker-details')brokerDetailsOpen=e.target.open},true);
+document.addEventListener('input',e=>{
+  const id=e.target.id,v=e.target.value;
+  if(id==='name'){form.name=v;try{localStorage.setItem('catan-name',form.name)}catch{}}
+  else if(id==='p2p-room'){p2pGuest.codeInput=v;try{sessionStorage.setItem('catan-p2p-room',v)}catch{}}
+  else if(id==='p2p-ans-in'){p2pHost.manualAnswerInput=v;const b=document.querySelector('[data-k="p2p-apply-ans"]');if(b)b.disabled=!v.trim()}
+  else if(id==='p2p-offer-in'){p2pGuest.manualOfferInput=v;const b=document.querySelector('[data-k="p2p-mk-ans"]');if(b)b.disabled=p2pGuest.manualBusy||!v.trim()}
+  else if(id==='p2p-brokers'){customBrokers=v}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target?.id==='p2p-room'){e.preventDefault();p2pGuest.connectByCode();return}
+  if(e.key==='Escape'&&$('.use')&&!$('#settings').open){card=sel=null;yop=[];return render()}
   const s=e.target.closest?.('[data-spot]');if(s&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickSpot(s.dataset.spot)}
   const g=e.target.closest?.('g[data-k]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 $('#settings').addEventListener('close',()=>$('.gear')?.focus({preventScroll:true}));
@@ -986,8 +2150,8 @@ document.addEventListener('click',async ev=>{
     case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;
     case'note':notes=notes.filter(x=>x.id!==n[0]);break;
-    case'settings':if(!S)return;$('#settings').innerHTML=settings();$('#settings').showModal();return;
-    case'pace':form.pace=a[0];if(roomOpen()&&!resetting)await post('/api/pace',{token,pace:a[0]});break;
+    case'settings':if(!S&&netMode!=='p2p-guest')return;$('#settings').innerHTML=settings();$('#settings').showModal();return;
+    case'pace':form.pace=a[0];if(roomOpen()&&!resetting)await post('/api/pace',{token:activeToken(),pace:a[0]});break;
     case'clock':clock=a[0]==='on';try{localStorage.setItem('catan-clock',a[0])}catch{}break;
     case'tumble':tumble=a[0]==='on';if(!tumble){$('#roll').classList.add('cut');endRoll()}try{localStorage.setItem('catan-tumble',a[0])}catch{}break;
     case'close':$('#settings').close();return;
@@ -1001,10 +2165,43 @@ document.addEventListener('click',async ev=>{
     case'rand':(a[0]==='all'?['r','n','p']:[a[0]]).forEach(randomize);E.hold=null;saveBoard();break;
     case'wipe':E={...emptyBoard(),layer:E.layer};saveBoard();break;
     case'join':{const d=await post('/api/join',{name:form.name});if(d)saveToken(d.token);return}
+    case'net':switchNetMode(a[0]);return;
+    case'p2p-htab':p2pHost.tab=a[0];p2pHost.ensureStarted();break;
+    case'p2p-gtab':p2pGuest.tab=a[0];break;
+    case'p2p-host-on':p2pHost.tab=a[0];p2pHost.ensureStarted();break;
+    case'p2p-host-off':p2pHost.setOn(false);p2pHost.cancelManual();p2pHost.stopRelay();break;
+    case'p2p-copy-room':{const ok=await copyText(fmtCode(p2pHost.initCode()));toast(ok?'ルームコードをコピーしました':'コピーできませんでした');return}
+    case'p2p-regen':p2pHost.regenerateCode();toast('新しいルームコードを作りました');return;
+    case'p2p-mk-offer':p2pHost.createManualOffer();return;
+    case'p2p-copy-offer':{const ok=await copyText(p2pHost.manual?.offerCode||'');toast(ok?'招待コードをコピーしました':'コピーできませんでした');return}
+    case'p2p-cancel-manual':p2pHost.cancelManual();break;
+    case'p2p-apply-ans':p2pHost.applyManualAnswer();return;
+    case'p2p-connect':p2pGuest.connectByCode();return;
+    case'p2p-mk-ans':p2pGuest.createManualAnswer();return;
+    case'p2p-copy-ans':{const ok=await copyText(p2pGuest.manualAnswerCode||'');toast(ok?'応答コードをコピーしました':'コピーできませんでした');return}
+    case'p2p-leave':{await post('/api/leave',{token:p2pGuest.token});p2pGuest.setToken(null);return}
+    case'p2p-disc':p2pGuest.disconnect(true);if($('#settings').open)$('#settings').close();break;
+    case'p2p-log':{
+      const d=await post('/api/log',{});
+      if(d&&typeof d.text==='string'){
+        const fname=String(d.filename||'catan_log.json').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,64)||'catan_log.json';
+        const blob=new Blob([d.text],{type:'application/json;charset=utf-8'});
+        const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=fname;
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+      }
+      return}
+    case'p2p-save-brokers':{
+      try{localStorage.setItem('catan-p2p-brokers',customBrokers.trim())}catch{}
+      if(p2pHost.relay)p2pHost.startRelay();
+      toast('中継サーバー設定を保存しました');break}
+    case'p2p-reset-brokers':{
+      customBrokers='';try{localStorage.removeItem('catan-p2p-brokers')}catch{}
+      if(p2pHost.relay)p2pHost.startRelay();
+      toast('既定の中継サーバーに戻しました');break}
   }
   render();
 });
-loop();
+if(IS_FILE)render();else loop();
 </script>
 </body>
 </html>

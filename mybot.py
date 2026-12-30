@@ -1,6 +1,11 @@
 import random
+import sys
 
-from catanatron import Player, ActionType
+# catanatron-play や play_negibot.py から使うときは Catanatron の、対局の画面（play_catan.py）では自作の catan_engine の型を使う
+if "catanatron" in sys.modules:
+    from catanatron import ActionType, Player
+else:
+    from catan_engine import ActionType, Player
 
 # 優先度が高い順（数字が小さいほど優先）
 PRIORITY = {

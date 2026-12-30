@@ -13,13 +13,20 @@ import math
 import os
 import random
 import string
+import sys
 from datetime import datetime
 from pathlib import Path
 
-from catanatron import ActionType
-from catanatron.cli.simulation_accumulator import SimulationAccumulator
-from catanatron.models.enums import RESOURCES, NodeRef
-from catanatron.models.map import PORT_DIRECTION_TO_NODEREFS
+# catanatron-play や play_negibot.py から使うときは Catanatron の、対局の画面（play_catan.py）では自作の catan_engine の型を使う
+if "catanatron" in sys.modules:
+    from catanatron import ActionType
+    from catanatron.cli.simulation_accumulator import SimulationAccumulator
+    from catanatron.models.enums import RESOURCES, NodeRef
+    from catanatron.models.map import PORT_DIRECTION_TO_NODEREFS
+else:
+    from catan_engine import PORT_DIRECTION_TO_NODEREFS, RESOURCES, ActionType, NodeRef
+
+    SimulationAccumulator = object
 
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 COLORS = {

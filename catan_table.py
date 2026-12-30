@@ -1,4 +1,4 @@
-"""カタンの卓：Catanatronのゲームに、プレイヤー間の交渉を足したもの
+"""カタンの卓：カタンのゲーム（catan_engine.py）に、プレイヤー間の交渉を足したもの
 
 交渉のルール
   - サイコロを振ったあと、手番の人とほかの人の間でだけ交換できる
@@ -12,14 +12,24 @@
 
 from collections import Counter
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 
-from catanatron import Action, ActionType, Color, Game, Player
-from catanatron.models.enums import RESOURCES, ROAD, ActionPrompt
-from catanatron.models.map import BASE_MAP_TEMPLATE, CatanMap, build_map, initialize_tiles
+from catan_engine import (
+    BASE_MAP_TEMPLATE,
+    RESOURCES,
+    ROAD,
+    Action,
+    ActionPrompt,
+    ActionType,
+    CatanMap,
+    Color,
+    Game,
+    Player,
+    build_map,
+    initialize_tiles,
+)
 
 from catan_log import GameLog, Geometry, bag
-from negibot2 import HandTracker, longest_road
+from negibot2 import HandTracker
 from negotiator import NegiTrader, covers
 
 MAX_CARDS = 19
@@ -70,50 +80,7 @@ class Human(Player):
 
 # ============================================================ 公式ルールに合わせたゲーム
 class OfficialGame(Game):
-    """Catanatron本体に手を加えずに、公式ルールと違う2か所だけを直す
-
-    - 最長交易路（本体は、相手の開拓地で終わる道を1本短く数え、分断されたあとは4本以下でも付くことがある）
-    - 勝てるのは自分の番だけ
-    """
-
-    def execute(self, action, validate_action=True, action_record=None):
-        before = self.state.board.road_color
-        record = super().execute(action, validate_action, action_record)
-        if action.action_type in (ActionType.BUILD_ROAD, ActionType.BUILD_SETTLEMENT):
-            self.fix_longest_road(before)
-        return record
-
-    def fix_longest_road(self, before):
-        state, board = self.state, self.state.board
-        index = state.color_to_index
-        shape = SimpleNamespace(
-            roads=[tuple(state.buildings_by_color[c][ROAD]) for c in state.colors],
-            building={n: (index[c], kind) for n, (c, kind) in board.buildings.items()},
-        )
-        lengths = {c: longest_road(shape, i) for i, c in enumerate(state.colors)}
-        best = max(lengths.values())
-        tops = [c for c, k in lengths.items() if k == best]
-        if best < 5:
-            holder = None
-        elif before in tops:
-            holder = before
-        else:
-            holder = tops[0] if len(tops) == 1 else None
-        board.road_color, board.road_length = holder, best if best >= 5 else 0
-        for i, color in enumerate(state.colors):
-            board.road_lengths[color] = lengths[color]
-            state.player_state[f"P{i}_LONGEST_ROAD_LENGTH"] = lengths[color]
-            has, should = state.player_state[f"P{i}_HAS_ROAD"], color == holder
-            if has != should:
-                state.player_state[f"P{i}_HAS_ROAD"] = should
-                for key in ("VICTORY_POINTS", "ACTUAL_VICTORY_POINTS"):
-                    state.player_state[f"P{i}_{key}"] += 2 if should else -2
-
-    def winning_color(self):
-        i = self.state.current_turn_index
-        if self.state.player_state[f"P{i}_ACTUAL_VICTORY_POINTS"] >= self.vps_to_win:
-            return self.state.colors[i]
-        return None
+    """公式ルール準拠のゲーム（最長交易路の正確な計算・自ターン勝利は catan_engine.Game に統合済み）"""
 
 
 # ============================================================ 交渉
