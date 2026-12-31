@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>カタンの卓</title>
 <link rel="icon" href="data:,">
 <style>
@@ -344,15 +345,22 @@ const DEFAULT_BROKERS=[
   'wss://test.mosquitto.org:8081'
 ];
 const CODE_CHARS='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const PEER_ID_RE=/^[a-z0-9_-]{4,24}$/i;
+const PEER_ID_RE=/^[a-z0-9][a-z0-9_-]{3,23}$/i;
+const FORBIDDEN_IDS=new Set(['__proto__','constructor','prototype','toString','valueOf']);
+const isSafePeerId=s=>typeof s==='string'&&PEER_ID_RE.test(s)&&!FORBIDDEN_IDS.has(s);
 const COLOR_RE=/^#[0-9a-fA-F]{6}$/;
-const MAX_PEERS=8,MAX_MQTT_BUF=65536,MAX_SIGNAL_IN=32768,MAX_SIGNAL_OUT=65536,MAX_CHUNK_COUNT=256,MAX_CHUNK_LEN=16384;
+const MAX_PEERS=8,MAX_MQTT_BUF=65536,MAX_SIGNAL_IN=32768,MAX_SIGNAL_OUT=65536,MAX_CHUNK_COUNT=256,MAX_CHUNK_LEN=16384,MAX_LOG_BYTES=2*1024*1024;
 const ACT_KEYS=['do','key','to','give','get','parent','id','yes','partner','on'];
 const TE=new TextEncoder(),TD=new TextDecoder();
 const randStr=(n,chars=CODE_CHARS)=>{
-  const b=new Uint8Array(n);
-  if(crypto?.getRandomValues)crypto.getRandomValues(b);else for(let i=0;i<n;i++)b[i]=Math.floor(Math.random()*256);
-  return Array.from(b,x=>chars[x%chars.length]).join('');
+  if(!crypto?.getRandomValues)throw new Error('安全な乱数生成器が利用できません');
+  const m=chars.length,lim=Math.floor(256/m)*m,buf=new Uint8Array(Math.max(n*2,16));
+  let out='';
+  while(out.length<n){
+    crypto.getRandomValues(buf);
+    for(let i=0;i<buf.length&&out.length<n;i++)if(buf[i]<lim)out+=chars[buf[i]%m];
+  }
+  return out;
 };
 const genRoomCode=()=>randStr(12);
 const normCode=s=>String(s||'').toUpperCase().replace(/[^0-9A-Z]/g,'').slice(0,24);
@@ -364,8 +372,16 @@ const fmtCode=c=>{
 };
 let customBrokers='';
 try{customBrokers=localStorage.getItem('catan-p2p-brokers')||''}catch{}
+function isAllowedBrokerUrl(raw){
+  try{
+    const u=new URL(raw);
+    if(u.protocol==='wss:')return true;
+    if(u.protocol==='ws:'&&(u.hostname==='localhost'||u.hostname==='127.0.0.1'))return true;
+    return false;
+  }catch{return false}
+}
 function brokerUrls(){
-  const list=customBrokers.split(/[\s,]+/).map(s=>s.trim()).filter(s=>/^wss?:\/\//i.test(s));
+  const list=customBrokers.split(/[\s,]+/).map(s=>s.trim()).filter(isAllowedBrokerUrl).slice(0,5);
   return list.length?list:DEFAULT_BROKERS;
 }
 async function copyText(text){
@@ -428,35 +444,42 @@ async function unpackSignal(text,want){
   if(!obj||obj.t!==wantType||typeof obj.s!=='string'||!obj.s.startsWith('v=0')||obj.s.length>MAX_SIGNAL_IN)throw new Error('コードの中身が壊れています');
   return{type:obj.t,sdp:obj.s};
 }
-const hasSubtle=()=>typeof crypto?.subtle?.deriveKey==='function'&&typeof crypto?.subtle?.digest==='function';
+const hasSubtle=()=>typeof crypto?.subtle?.deriveBits==='function'&&typeof crypto?.subtle?.importKey==='function';
 async function deriveRoomCrypto(code){
   if(!hasSubtle())throw new Error('この環境では暗号化APIが使えないため、ルームコード自動接続は利用できません。「招待コード（中継なし）」を使うか、localhost / file:// から開いてください');
   const c=normCode(code);
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',TE.encode('catan-p2p-topic-v2:'+c)));
-  const topicId=Array.from(hash.subarray(0,16),b=>b.toString(16).padStart(2,'0')).join('');
-  const baseKey=await crypto.subtle.importKey('raw',TE.encode(c),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey(
-    {name:'PBKDF2',salt:TE.encode('catan-p2p-key-v2:'+topicId),iterations:50000,hash:'SHA-256'},
-    baseKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']
-  );
-  return{code:c,topicId,key};
+  const baseKey=await crypto.subtle.importKey('raw',TE.encode(c),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits(
+    {name:'PBKDF2',salt:TE.encode('catan-p2p-kdf-v3'),iterations:100000,hash:'SHA-256'},
+    baseKey,512
+  ));
+  const key=await crypto.subtle.importKey('raw',bits.subarray(0,32),'AES-GCM',false,['encrypt','decrypt']);
+  const topicId=Array.from(bits.subarray(32,48),b=>b.toString(16).padStart(2,'0')).join('');
+  return{code:c,topicId,key,seenIvs:new Map()};
 }
 async function sealSignal(ctx,topic,obj){
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const plain=TE.encode(JSON.stringify({...obj,ts:Date.now()}));
+  const mid=randStr(12,'0123456789abcdefghijklmnopqrstuvwxyz');
+  const plain=TE.encode(JSON.stringify({...obj,mid,ts:Date.now()}));
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:TE.encode(topic)},ctx.key,plain);
-  return{v:2,mid:randStr(12,'0123456789abcdefghijklmnopqrstuvwxyz'),iv:b64uEnc(iv),d:b64uEnc(new Uint8Array(ct))};
+  return{v:2,mid,iv:b64uEnc(iv),d:b64uEnc(new Uint8Array(ct))};
 }
 async function openSignal(ctx,topic,env){
   if(!ctx||!env||env.v!==2||typeof env.iv!=='string'||typeof env.d!=='string')return null;
   if(env.iv.length>32||env.d.length>48000)return null;
+  if(ctx.seenIvs.has(env.iv))return null;
   let iv,ct;try{iv=b64uDec(env.iv);ct=b64uDec(env.d)}catch{return null}
   if(iv.length!==12||ct.length<16)return null;
   try{
     const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:TE.encode(topic)},ctx.key,ct);
     const obj=JSON.parse(TD.decode(new Uint8Array(pt)));
-    if(!obj||typeof obj!=='object')return null;
-    if(typeof obj.ts!=='number'||Math.abs(Date.now()-obj.ts)>600000)return null;
+    if(!obj||typeof obj!=='object'||Array.isArray(obj))return null;
+    const now=Date.now();
+    if(typeof obj.ts!=='number'||Math.abs(now-obj.ts)>300000)return null;
+    if(ctx.seenIvs.has(env.iv))return null;
+    for(const[k,t]of ctx.seenIvs)if(now-t>300000)ctx.seenIvs.delete(k);
+    if(ctx.seenIvs.size>=1000){const first=ctx.seenIvs.keys().next().value;ctx.seenIvs.delete(first)}
+    ctx.seenIvs.set(env.iv,now);
     return obj;
   }catch{return null}
 }
@@ -477,25 +500,28 @@ function gatherIce(pc,maxMs=2800){
     pc.addEventListener('icecandidate',onCand);
   });
 }
-function wrapChannel(dc,onJson){
+function wrapChannel(dc,onJson,opts={}){
+  const maxRaw=opts.maxRaw??262144,maxChunks=opts.maxChunks??MAX_CHUNK_COUNT,maxChunkLen=opts.maxChunkLen??MAX_CHUNK_LEN,maxTotal=opts.maxTotal??(maxChunks*maxChunkLen),onChunk=opts.onChunk||null;
   let nextChunkId=1;
   const chunks=new Map();
   dc.addEventListener('message',ev=>{
-    if(typeof ev.data!=='string'||ev.data.length>262144)return;
+    if(typeof ev.data!=='string'||ev.data.length>maxRaw)return;
     let msg;try{msg=JSON.parse(ev.data)}catch{return}
     if(msg&&msg.t==='__chunk'){
+      if(onChunk&&!onChunk())return;
       if(!Number.isInteger(msg.id)||!Number.isInteger(msg.n)||!Number.isInteger(msg.i)||typeof msg.d!=='string')return;
-      if(msg.n<1||msg.n>MAX_CHUNK_COUNT||msg.i<0||msg.i>=msg.n||msg.d.length>MAX_CHUNK_LEN)return;
+      if(msg.n<1||msg.n>maxChunks||msg.i<0||msg.i>=msg.n||msg.d.length>maxChunkLen)return;
       const now=Date.now();
       for(const[k,v]of chunks)if(now-v.at>30000)chunks.delete(k);
       let slot=chunks.get(msg.id);
       if(!slot){
         if(chunks.size>=8)return;
-        slot={n:msg.n,parts:new Array(msg.n),got:0,at:now};chunks.set(msg.id,slot);
+        slot={n:msg.n,parts:new Array(msg.n),got:0,len:0,at:now};chunks.set(msg.id,slot);
       }
       if(slot.n!==msg.n)return;
       if(slot.parts[msg.i]===undefined){
-        slot.parts[msg.i]=msg.d;slot.got++;
+        if(slot.len+msg.d.length>maxTotal){chunks.delete(msg.id);return}
+        slot.parts[msg.i]=msg.d;slot.got++;slot.len+=msg.d.length;
         if(slot.got===slot.n){
           chunks.delete(msg.id);
           try{onJson(JSON.parse(slot.parts.join('')))}catch{}
@@ -531,7 +557,7 @@ const intIn=(v,lo,hi,fb=0)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:fb;
 const intArr5=a=>Array.isArray(a)&&a.length===5?a.map(x=>intIn(x,0,99,0)):[0,0,0,0,0];
 const secs=v=>Number.isFinite(v)&&v>=0?Math.min(v,1e6):0;
 const cleanBag=o=>{
-  const out={};
+  const out=Object.create(null);
   if(o&&typeof o==='object'&&!Array.isArray(o))for(const[k,v]of Object.entries(o))if(VALID_RES.has(k))out[k]=intIn(v,0,99,0);
   return out;
 };
@@ -584,14 +610,20 @@ function sanitizeView(raw){
     return[intIn(t[0],0,4,0),intIn(t[1],0,4,0),r,num];
   });
   const nodes=raw.nodes.map(a=>Array.isArray(a)&&a.length===6?a.map(v=>intIn(v,1,54,1)):[1,2,3,4,5,6]);
+  const seenVerts=new Set();
+  for(const a of nodes)for(const v of a)seenVerts.add(v);
+  if(seenVerts.size!==54)return null;
   const edges=raw.edges.map(e=>Array.isArray(e)&&e.length===2?[intIn(e[0],1,54,1),intIn(e[1],1,54,1)]:[1,2]);
-  const ports={};
+  const ports=Object.create(null);
   if(raw.ports&&typeof raw.ports==='object'&&!Array.isArray(raw.ports)){
     let pc=0;
     for(const[k,v]of Object.entries(raw.ports)){
       if(pc>=9)break;
       const ei=Number(k);
-      if(/^\d{1,2}$/.test(k)&&ei>=1&&ei<=72&&VALID_PORT_RES.has(v)){ports[k]=v;pc++}
+      if(/^\d{1,2}$/.test(k)&&ei>=1&&ei<=72&&VALID_PORT_RES.has(v)){
+        const[ea,eb]=edges[ei-1];
+        if(nodes.some(q=>q.includes(ea)&&q.includes(eb))){ports[k]=v;pc++}
+      }
     }
   }
   const buildings=Array.isArray(raw.buildings)?raw.buildings.slice(0,54).filter(b=>Array.isArray(b)&&b.length>=3)
@@ -600,7 +632,7 @@ function sanitizeView(raw){
     .map(r=>[intIn(r[0],1,72,1),intIn(r[1],0,n-1,0)]):[];
   const moves=Array.isArray(raw.moves)?raw.moves.slice(0,200).filter(m=>typeof m==='string'&&MOVE_RE.test(m)):[];
   const offers=Array.isArray(raw.offers)?raw.offers.slice(0,50).filter(o=>o&&typeof o==='object').map(o=>{
-    const replies={},notes={};
+    const replies=Object.create(null),notes=Object.create(null);
     if(o.replies&&typeof o.replies==='object')for(const[q,r]of Object.entries(o.replies))if(/^[0-3]$/.test(q)&&+q<n&&VALID_REPLY.has(r))replies[q]=r;
     if(o.notes&&typeof o.notes==='object')for(const[q,nt]of Object.entries(o.notes))if(/^[0-3]$/.test(q)&&+q<n&&VALID_NOTE.has(nt))notes[q]=nt;
     return{
@@ -627,14 +659,20 @@ function sanitizeView(raw){
       c.result=VALID_OFFER_ST.has(e.result)?e.result:'rejected';
       c.give=cleanBag(e.give);c.get=cleanBag(e.get);
       c.to=intIn(e.to,-1,n-1,-1);
-      if(e.with!=null)c.with=intIn(e.with,0,n-1,0);
+      if(e.with!=null)c.with=intIn(e.with,0,n-1,null);
+      if(c.result==='accepted'&&c.with==null)return null;
     }
     return c;
-  }):[];
+  }).filter(Boolean):[];
   const dice=Array.isArray(raw.dice)&&raw.dice.length===2&&Number.isInteger(raw.dice[0])&&Number.isInteger(raw.dice[1])&&raw.dice[0]>=1&&raw.dice[0]<=6&&raw.dice[1]>=1&&raw.dice[1]<=6?[raw.dice[0],raw.dice[1]]:null;
+  const meIdx=raw.me==null?null:intIn(raw.me,0,n-1,null);
+  if(meIdx!=null){
+    if(!Array.isArray(players[meIdx].hand))players[meIdx].hand=[0,0,0,0,0];
+    if(!Array.isArray(players[meIdx].dev))players[meIdx].dev=[0,0,0,0,0];
+  }
   return{
     ...base,
-    me:raw.me==null?null:intIn(raw.me,0,n-1,null),
+    me:meIdx,
     game:String(raw.game||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32),
     winner:raw.winner==null?null:intIn(raw.winner,0,n-1,null),
     turn:intIn(raw.turn,0,n-1,0),
@@ -879,7 +917,7 @@ const p2pHost={
     for(const[id,p]of this.peers)if(p.state==='connecting'&&now-p.at>20000)this.dropPeer(id,false);
   },
   async onSignal(msg){
-    if(!this.crypto||!msg||typeof msg.from!=='string'||msg.from==='host'||!PEER_ID_RE.test(msg.from))return;
+    if(!this.crypto||!msg||!isSafePeerId(msg.from)||msg.from==='host')return;
     const from=msg.from;
     const replyTopic=`catan-p2p-v2/${this.crypto.topicId}/p/${from}`;
     if(msg.type==='hello'){
@@ -891,7 +929,7 @@ const p2pHost={
       const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
       const dc=pc.createDataChannel('catan',{ordered:true});
       const sid=randStr(10,'0123456789abcdefghijklmnopqrstuvwxyz');
-      const peer={id:from,pc,dc,send:null,token:null,lastMe:null,state:'connecting',mode:'code',sid,pendingIce:[],at:Date.now(),reqTimes:[]};
+      const peer={id:from,pc,dc,send:null,token:null,joining:false,lastMe:null,state:'connecting',mode:'code',sid,pendingIce:[],at:Date.now(),reqTimes:[]};
       this.peers.set(from,peer);
       this.bindPeer(peer);
       pc.onicecandidate=e=>{if(e.candidate&&this.relay)this.pub(replyTopic,{type:'ice',from:'host',sid,cand:e.candidate.toJSON()})};
@@ -919,7 +957,7 @@ const p2pHost={
   },
   bindPeer(peer){
     const{pc,dc}=peer;
-    peer.send=wrapChannel(dc,msg=>this.onPeerMsg(peer,msg));
+    peer.send=wrapChannel(dc,msg=>this.onPeerMsg(peer,msg),{maxRaw:32768,maxChunks:4,maxChunkLen:16384,maxTotal:65536,onChunk:()=>this.allowRate(peer)});
     let opened=false;
     const onOpen=()=>{
       if(opened)return;opened=true;
@@ -962,7 +1000,7 @@ const p2pHost={
     if(!msg||typeof msg!=='object'||Array.isArray(msg))return;
     if(!this.allowRate(peer)){if(msg.t==='req'&&Number.isInteger(msg.id))peer.send({t:'res',id:msg.id,ok:false,error:'操作が速すぎます。少し待ってください'});return}
     if(msg.t==='hello'){
-      if(typeof msg.token==='string'&&msg.token.length>0&&msg.token.length<=128&&msg.token!==token){
+      if(!peer.token&&!peer.joining&&typeof msg.token==='string'&&msg.token.length>0&&msg.token.length<=128&&msg.token!==token){
         peer.token=msg.token;
       }
       this.pushViews();
@@ -974,14 +1012,17 @@ const p2pHost={
     const reply=(ok,data,error)=>peer.send({t:'res',id,ok,data,error});
     try{
       if(path==='/api/join'){
-        if(peer.token&&peer.lastMe!=null)return reply(false,null,'すでに参加しています');
-        const safeName=String(body?.name??'').slice(0,32);
-        const r=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:safeName})});
-        const d=await r.json();
-        if(!r.ok)return reply(false,null,d.error||'参加できませんでした');
-        peer.token=d.token;
-        reply(true,d);
-        this.pushViews();
+        if(peer.joining||peer.token)return reply(false,null,'すでに参加しています');
+        peer.joining=true;
+        try{
+          const safeName=String(body?.name??'').slice(0,32);
+          const r=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:safeName})});
+          const d=await r.json();
+          if(!r.ok)return reply(false,null,d.error||'参加できませんでした');
+          peer.token=d.token;
+          reply(true,d);
+          this.pushViews();
+        }finally{peer.joining=false}
       }else if(path==='/api/leave'){
         if(peer.token&&peer.token!==token){
           await fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:peer.token})});
@@ -1006,12 +1047,13 @@ const p2pHost={
         if(!r.ok)return reply(false,null,d.error||'操作できませんでした');
         reply(true,d);
       }else if(path==='/api/log'){
-        const r=await fetch('/api/log');
+        const watching=S?.players?.length>0&&S.players.every(p=>p.ai);
+        if(!watching&&(!peer.token||peer.token===token))return reply(false,null,'この対局の参加者だけ記録を保存できます');
+        const headers=peer.token&&peer.token!==token?{'X-Catan-Token':peer.token}:{};
+        const r=await fetch('/api/log',{headers});
         if(!r.ok){const d=await r.json().catch(()=>({}));return reply(false,null,d.error||'記録を取得できませんでした')}
-        const cd=r.headers.get('Content-Disposition')||'';
-        const m=cd.match(/filename="([^"]+)"/);
         const text=await r.text();
-        reply(true,{filename:m?m[1]:'catan_log.json',text});
+        reply(true,{text});
       }else{
         reply(false,null,'許可されていない操作です');
       }
@@ -1027,14 +1069,14 @@ const p2pHost={
         this.pushAgain=false;
         const targets=this.openPeers();
         if(!targets.length)break;
-        const tokens={};for(const p of targets)tokens[p.id]=(p.token&&p.token!==token)?p.token:null;
+        const tokens=Object.create(null);for(const p of targets)tokens[p.id]=(p.token&&p.token!==token)?p.token:null;
         const r=await fetch('/api/p2p/views',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tokens})});
         if(!r.ok)break;
         const d=await r.json();
         for(const p of targets){
-          const v=d.views?.[p.id];
+          const v=d.views&&Object.prototype.hasOwnProperty.call(d.views,p.id)?d.views[p.id]:null;
           if(!v)continue;
-          if(v.phase==='lobby'&&v.me==null&&p.token)p.token=null;
+          if(v.phase==='lobby'&&v.me==null&&p.token&&!p.joining)p.token=null;
           p.lastMe=v.me;
           p.send({t:'state',view:{...v,themes:[]}});
         }
@@ -1074,7 +1116,7 @@ const p2pHost={
     if(!m||!m.pc)return;
     try{
       const desc=await unpackSignal(this.manualAnswerInput,'A');
-      const peer={id:m.id,pc:m.pc,dc:m.dc,send:null,token:null,lastMe:null,state:'connecting',mode:'manual',sid:'',pendingIce:[],at:Date.now(),reqTimes:[]};
+      const peer={id:m.id,pc:m.pc,dc:m.dc,send:null,token:null,joining:false,lastMe:null,state:'connecting',mode:'manual',sid:'',pendingIce:[],at:Date.now(),reqTimes:[]};
       this.peers.set(peer.id,peer);
       this.bindPeer(peer);
       this.manual=null;this.manualAnswerInput='';
@@ -1100,16 +1142,31 @@ const p2pGuest={
   pc:null,dc:null,send:null,relay:null,crypto:null,connGen:0,helloTimer:null,connectTimer:null,
   myPeerId:'',sid:'',pendingIce:[],
   manualOfferInput:'',manualAnswerCode:'',manualBusy:false,
-  pendingReqs:new Map(),nextReqId:1,token:null,
+  pendingReqs:new Map(),nextReqId:1,token:null,tokenRoom:'',tokenGame:'',reclaimed:false,
   init(){
     try{
       this.token=sessionStorage.getItem('catan-p2p-token')||null;
+      this.tokenRoom=normCode(sessionStorage.getItem('catan-p2p-token-room')||'');
+      this.tokenGame=String(sessionStorage.getItem('catan-p2p-token-game')||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32);
       this.codeInput=sessionStorage.getItem('catan-p2p-room')||'';
+      if(this.token&&!this.tokenRoom&&!this.tokenGame)this.setToken(null);
     }catch{}
   },
-  setToken(t){
+  setToken(t,room=this.tab==='code'?normCode(this.codeInput):'',game=this.tokenGame){
     this.token=t||null;
-    try{t?sessionStorage.setItem('catan-p2p-token',t):sessionStorage.removeItem('catan-p2p-token')}catch{}
+    this.tokenRoom=t?normCode(room):'';
+    this.tokenGame=t?String(game||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32):'';
+    try{
+      if(t){
+        sessionStorage.setItem('catan-p2p-token',t);
+        sessionStorage.setItem('catan-p2p-token-room',this.tokenRoom);
+        sessionStorage.setItem('catan-p2p-token-game',this.tokenGame);
+      }else{
+        sessionStorage.removeItem('catan-p2p-token');
+        sessionStorage.removeItem('catan-p2p-token-room');
+        sessionStorage.removeItem('catan-p2p-token-game');
+      }
+    }catch{}
   },
   async pub(topic,obj){
     if(!this.relay||!this.crypto)return;
@@ -1119,6 +1176,7 @@ const p2pGuest={
     if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
     const code=normCode(raw??this.codeInput);
     if(code.length<4){toast('ルームコード（4文字以上）を入力してください');return}
+    if(this.token&&this.tokenRoom!==code&&!this.tokenGame)this.setToken(null);
     this.codeInput=fmtCode(code);
     try{sessionStorage.setItem('catan-p2p-room',this.codeInput)}catch{}
     this.disconnect(false);
@@ -1175,7 +1233,7 @@ const p2pGuest={
     if(!msg||msg.from!=='host')return;
     if(msg.type==='offer'){
       if(typeof msg.sdp!=='string'||!msg.sdp.startsWith('v=0')||msg.sdp.length>MAX_SIGNAL_IN)return;
-      if(typeof msg.sid!=='string'||!PEER_ID_RE.test(msg.sid))return;
+      if(!isSafePeerId(msg.sid))return;
       if(this.pc&&this.sid===msg.sid)return;
       clearInterval(this.helloTimer);this.helloTimer=null;
       try{this.pc?.close()}catch{}
@@ -1216,6 +1274,7 @@ const p2pGuest={
     if(typeof RTCPeerConnection!=='function'){toast('このブラウザはWebRTCに対応していません');return}
     let desc;
     try{desc=await unpackSignal(this.manualOfferInput,'O')}catch(e){toast(e.message||'招待コードを読み込めませんでした');return}
+    if(this.token&&!this.tokenGame)this.setToken(null);
     this.disconnect(false);
     this.manualBusy=true;this.manualAnswerCode='';
     this.status='connecting';this.statusText='応答コードを作っています…';
@@ -1249,7 +1308,10 @@ const p2pGuest={
       this.relay?.close();this.relay=null;this.crypto=null; // 接続完了後はリレー不要
       this.manualAnswerCode='';this.manualOfferInput='';
       this.status='connected';this.statusText='ホストとP2P接続中';
-      this.send({t:'hello',token:this.token});
+      this.reclaimed=false;
+      const curRoom=this.tab==='code'?normCode(this.codeInput):'';
+      const sendTok=this.token&&curRoom&&this.tokenRoom===curRoom?this.token:null;
+      this.send({t:'hello',token:sendTok});
       render();
     };
     dc.onopen=onOpen;
@@ -1282,6 +1344,17 @@ const p2pGuest={
       if(!view)return;
       view.at=Date.now();
       if(view.phase==='lobby'&&view.me==null&&this.token)this.setToken(null);
+      else if(view.phase!=='lobby'){
+        if(view.me!=null&&this.token&&view.game&&this.tokenGame!==view.game){
+          this.setToken(this.token,this.tab==='code'?normCode(this.codeInput):'',view.game);
+        }else if(view.me==null&&this.token&&view.phase!=='over'&&this.tokenGame&&view.game===this.tokenGame&&!this.reclaimed){
+          this.reclaimed=true;
+          this.setToken(this.token,this.tab==='code'?normCode(this.codeInput):'',view.game);
+          this.send?.({t:'hello',token:this.token});
+        }else if(view.me==null&&this.token&&(!this.tokenGame||view.game!==this.tokenGame)){
+          this.setToken(null);
+        }
+      }
       enqueueState(view);
     }else if(msg.t==='res'){
       const p=this.pendingReqs.get(msg.id);
@@ -1368,7 +1441,8 @@ async function loop(){
     if(gen!==loopGen||netMode!=='local')return;
     poll=new AbortController();
     try{
-      const r=await fetch(`/api/state?since=${S?S.version:0}&token=${encodeURIComponent(token||'')}`,{signal:poll.signal});
+      const headers=token?{'X-Catan-Token':token}:{};
+      const r=await fetch(`/api/state?since=${S?S.version:0}`,{signal:poll.signal,headers});
       if(first&&(r.status===404||r.status===405)){
         hasLocalServer=false;netMode='p2p-guest';render();return;
       }
@@ -1376,6 +1450,7 @@ async function loop(){
       first=false;
       const d=await r.json();d.at=Date.now();
       if(gen!==loopGen||netMode!=='local')return;
+      if(d.phase==='lobby'&&d.me==null&&token){token=null;try{localStorage.removeItem('catan-token')}catch{}}
       localThemes=d.themes||[];
       p2pHost.onLocalState(d);
       await applyState(d);
@@ -1459,7 +1534,7 @@ function update(old){
 }
 
 /* ---------- 部品 ---------- */
-const P=i=>i===S.me?'あなた':esc(S.players[i].name);
+const P=i=>i===S.me?'あなた':(S.players[i]?esc(S.players[i].name):'不明');
 const times=(k,f)=>Array.from({length:Math.max(0,k)},(_,j)=>f(j)).join('');
 const countText=a=>a.map((k,r)=>k?`${RN[r]}${k}枚`:'').filter(Boolean).join('、');
 // 小さいカードを1枚ずつ並べる（提案・記録・費用など）
@@ -1470,7 +1545,7 @@ const rcard=(r,k,label='',cls='',dis=false)=>{const face=`<i>${RN[r]}</i><u aria
 const fan=(a,f,small)=>`<div class="fan ${small?'small':''}" style="--n:${a.reduce((x,y)=>x+Math.max(0,y),0)}"${f?'':` role="img" aria-label="${countText(a)}"`}>${a.map((k,r)=>times(k,j=>`<div class="slot">${f?f(r,j):rcard(r)}</div>`)).join('')}</div>`;
 // ほかの人の手札。中身は分からないので、裏向きで枚数だけ並べる
 const backs=k=>k?` <span class="backs" aria-hidden="true">${times(k,()=>'<span></span>')}</span>`:'';
-const bagArr=o=>{const a=zero();for(const k in o||{})a[RK[k]]=o[k];return a};
+const bagArr=o=>{const a=zero();for(const k in o||{})if(Object.prototype.hasOwnProperty.call(RK,k))a[RK[k]]=o[k];return a};
 const btn=(k,label,cls='',dis=false)=>`<button data-k="${k}" class="${cls}"${dis?' disabled':''}>${label}</button>`;
 const can=k=>S.moves.includes(k);
 const group=p=>S.moves.filter(m=>m.startsWith(p+':')).map(m=>m.split(':').slice(1).map(Number));
@@ -1615,11 +1690,11 @@ function board(){
   if(since<2000&&S.dice&&S.dice[0]+S.dice[1]===hit.n)S.tiles.forEach(([,,,n],i)=>{if(hit.n===7?S.robber===i+1:n===hit.n&&S.robber!==i+1)h+=`<polygon class="hit ${hit.n===7?'red':''}" style="animation-delay:-${since}ms" points="${pts(S.nodes[i].map(v=>V[v]))}"/>`});
   const road=(e,c,extra='')=>{const[a,b]=S.edges[e-1].map(v=>V[v]),q=.17,l=(p,o)=>[p[0]+(o[0]-p[0])*q,p[1]+(o[1]-p[1])*q],[x,y]=l(a,b),[z,w]=l(b,a);
     return`<line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="#1b1b1b" stroke-width=".2" stroke-linecap="round" ${extra}/><line x1="${x}" y1="${y}" x2="${z}" y2="${w}" stroke="${c}" stroke-width=".13" stroke-linecap="round" ${extra}/>`};
-  for(const[e,p]of S.roads)h+=road(e,S.players[p].color);
-  for(const[v,p,t]of S.buildings)h+=house(...V[v],t,S.players[p].color);
+  for(const[e,p]of S.roads)h+=road(e,safeColor(S.players[p]?.color));
+  for(const[v,p,t]of S.buildings)h+=house(...V[v],t,safeColor(S.players[p]?.color));
   const[rx,ry]=T[S.robber-1];
   h+=`<g transform="translate(${rx-.5},${ry+.02})" fill="#111" stroke="#fff" stroke-width=".035"><path d="M-.2 .4 Q-.17 0 0 0 Q.17 0 .2 .4Z"/><circle cy="-.1" r=".15"/></g>`;
-  const mineC=S.me!=null?S.players[S.me].color:'#fff',m=spotMode();
+  const mineC=S.me!=null?safeColor(S.players[S.me]?.color):'#fff',m=spotMode();
   const spot=(key,x,y,r,name)=>{const on=sel===key;return`<g class="spot" data-spot="${key}" role="button" tabindex="0" aria-label="${name}"><circle cx="${x}" cy="${y}" r="${r+.12}" fill="transparent"/><circle class="ring" cx="${x}" cy="${y}" r="${r}" fill="${on?mineC:'#ffd84d55'}" stroke="#ffd84d" stroke-width="${on?.1:.06}"/></g>`};
   if(m==='settle'||m==='city')for(const[v]of group(m))h+=spot(`${m}:${v}`,...V[v],m==='city'?.34:.2,`${v}番の${m==='city'?'都市':'開拓地'}候補`);
   if(m==='road')for(const[e]of group('road'))h+=spot(`road:${e}`,...mid(e),.17,`${e}番の道候補`);
@@ -1637,14 +1712,14 @@ function spotMode(){
 /* ---------- 操作欄 ---------- */
 function status(){
   const a=P(S.actor);
-  if(S.phase==='over')return S.winner===S.me?'あなたの勝ちです！':`${P(S.winner)}の勝ちです`;
+  if(S.phase==='over')return S.winner==null?'対局終了':S.winner===S.me?'あなたの勝ちです！':`${P(S.winner)}の勝ちです`;
   if(S.me==null||S.actor!==S.me){
     if(S.turn===S.me&&S.phase==='discard')return`${a}が捨て札を選んでいます`;
     const wait=S.offers.find(o=>o.status==='open'&&o.replies[S.me]==='wait');
     if(wait)return`${P(wait.frm)}から交渉が来ています`;
     return{setup:`${a}が初期配置を選んでいます`,discard:`${a}が捨て札を選んでいます`,robber:`${a}が盗賊を動かしています`}[S.phase]||`${P(S.turn)}の番です`;
   }
-  if(S.phase==='setup')return S.moves[0].startsWith('road')?'置いた開拓地につなげる道を選んでください':'開拓地を置く場所を選んでください';
+  if(S.phase==='setup')return S.moves[0]?.startsWith('road')?'置いた開拓地につなげる道を選んでください':'開拓地を置く場所を選んでください';
   if(S.phase==='discard')return`7が出ました。捨てるカードを${S.discard}枚選んで、確定してください`;
   if(S.phase==='robber')return'盗賊を置くタイルを選んでください';
   if(S.phase==='roads')return`無料の道を置いてください（あと${S.free}本）`;
@@ -1656,7 +1731,7 @@ function actions(){
   const open=seated&&(ui.hand||S.phase==='discard'&&S.actor===S.me); // 捨て札のときは必ず開く
   let h=seated?`<button class="handtab" data-k="hand" aria-expanded="${open}">手札 ${S.players[S.me].cards}枚${S.players[S.me].devs?`・発展 ${S.players[S.me].devs}枚`:''} <span aria-hidden="true">${open?'▼':'▲'}</span></button>`:'';
   h+=`<div class="bar"><div class="say" aria-live="polite">${status()}</div>`;
-  if(over)h+=`${netMode==='p2p-guest'?btn('p2p-log','記録（JSON）を保存'):'<a href="/api/log" download><button tabindex="-1">記録（JSON）を保存</button></a>'}${S.host?btn('again','次の対局を用意','go'):''}`;
+  if(over)h+=`${btn(netMode==='p2p-guest'?'p2p-log':'local-log','記録（JSON）を保存')}${S.host?btn('again','次の対局を用意','go'):''}`;
   if(seated&&S.turn!==S.me&&S.players[S.turn].ai&&S.phase!=='setup'&&!over&&S.nego!==false)
     h+=S.hold===S.me?'<span class="mut">AIを最大90秒止めています</span>'+btn('hold:0','待つのをやめる','on'):S.hold!=null?`<span class="mut">${P(S.hold)}が交渉を考えています</span>`:btn('hold:1','待った（交渉を考える）');
   if(mine&&S.rolled){
@@ -2126,7 +2201,7 @@ function render(){
   placeFeed();placeUse();placeTile();startSlide(before);runSlide();
   document.querySelectorAll('[data-scroll]').forEach(e=>{e.scrollTop=tops[e.dataset.scroll]||0});
   const box=$('#settings');if(box.open){if(dialogOf==='custom'&&!atStart())box.close();else box.innerHTML=dialogBody()}
-  if(editId&&$('#'+editId)){const el=$('#'+editId);el.focus();try{el.setSelectionRange(selStart,selEnd)}catch{}}
+  if(editId&&document.getElementById(editId)){const el=document.getElementById(editId);el.focus();try{el.setSelectionRange(selStart,selEnd)}catch{}}
   else if(key)[...(box.open?box:document).querySelectorAll('[data-k],[data-spot]')].find(e=>e.dataset.k===key||e.dataset.spot===key)?.focus({preventScroll:true});
   const need=S&&S.phase!=='lobby'&&S.me!=null&&S.phase!=='over'&&(S.actor===S.me||S.offers.some(o=>o.status==='open'&&o.replies[S.me]==='wait'));
   document.title=(need?'● ':'')+'カタンの卓';
@@ -2150,6 +2225,20 @@ document.addEventListener('keydown',e=>{
   const g=e.target.closest?.('g[data-k]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 $('#settings').addEventListener('close',()=>{if(dialogOf==='custom')render();(dialogOf==='custom'&&$('.gear.custom')||$('.gear:not(.custom)'))?.focus({preventScroll:true})});
 $('#settings').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()}); // 枠の外を押したら閉じる
+function downloadReplayJson(rawText,gameId){
+  if(typeof rawText!=='string'||rawText.length===0||rawText.length>MAX_LOG_BYTES){toast('記録データが大きすぎるか壊れています');return}
+  let parsed;
+  try{parsed=JSON.parse(rawText)}catch{toast('記録データの形式が正しくありません');return}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||parsed.format!=='catan-log/1'||!Array.isArray(parsed.players)||!Array.isArray(parsed.events)){
+    toast('記録データの形式が正しくありません');return;
+  }
+  const safeId=String(gameId||parsed.id||'game').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,32)||'game';
+  const fname=`catan_log_${safeId}.json`;
+  const cleanText=JSON.stringify(parsed,null,1);
+  const blob=new Blob([cleanText],{type:'application/json;charset=utf-8'});
+  const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=fname;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+}
 function pickSpot(k){
   if(sel===k&&!k.startsWith('robber:'))return move(k);
   sel=k;
@@ -2234,15 +2323,18 @@ document.addEventListener('click',async ev=>{
     case'p2p-mk-ans':p2pGuest.createManualAnswer();return;
     case'p2p-copy-ans':{const ok=await copyText(p2pGuest.manualAnswerCode||'');toast(ok?'応答コードをコピーしました':'コピーできませんでした');return}
     case'p2p-leave':{await post('/api/leave',{token:p2pGuest.token});p2pGuest.setToken(null);return}
-    case'p2p-disc':p2pGuest.disconnect(true);if($('#settings').open)$('#settings').close();break;
+    case'p2p-disc':{const keepSeat=S&&S.phase!=='lobby'&&S.phase!=='over'&&S.me!=null;p2pGuest.disconnect(true);if(!keepSeat)p2pGuest.setToken(null);if($('#settings').open)$('#settings').close();break}
+    case'local-log':{
+      try{
+        const headers=token?{'X-Catan-Token':token}:{};
+        const r=await fetch('/api/log',{headers});
+        if(!r.ok){const d=await r.json().catch(()=>({}));toast(d.error||'記録を取得できませんでした');return}
+        downloadReplayJson(await r.text(),S?.game);
+      }catch{toast('記録を取得できませんでした')}
+      return}
     case'p2p-log':{
       const d=await post('/api/log',{});
-      if(d&&typeof d.text==='string'){
-        const fname=String(d.filename||'catan_log.json').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,64)||'catan_log.json';
-        const blob=new Blob([d.text],{type:'application/json;charset=utf-8'});
-        const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=fname;
-        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
-      }
+      if(d&&typeof d.text==='string')downloadReplayJson(d.text,S?.game);
       return}
     case'p2p-save-brokers':{
       try{localStorage.setItem('catan-p2p-brokers',customBrokers.trim())}catch{}

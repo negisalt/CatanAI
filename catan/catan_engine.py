@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 import random
+import secrets
 import string
 from typing import NamedTuple
 
@@ -306,7 +307,7 @@ def initialize_tiles(
     number_placement: str = "random",
     rng: random.Random | None = None,
 ) -> dict[tuple[int, int, int], LandTile | Port]:
-    r = rng or random
+    r = rng if rng is not None else secrets.SystemRandom()
     numbers = list(template.numbers) if shuffled_numbers_param is None else list(shuffled_numbers_param)
     port_res = list(template.port_resources) if shuffled_port_resources_param is None else list(shuffled_port_resources_param)
     tile_res = list(template.tile_resources) if shuffled_tile_resources_param is None else list(shuffled_tile_resources_param)
@@ -522,7 +523,7 @@ class Game:
         bank: list[int] | None = None,
     ):
         """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数"""
-        self.rng = random.Random(seed)
+        self.rng = random.Random(seed) if seed is not None else secrets.SystemRandom()
         self.id = "".join(self.rng.choices(string.ascii_lowercase + string.digits, k=8))
         self.discard_limit = discard_limit
         self.vps_to_win = vps_to_win
