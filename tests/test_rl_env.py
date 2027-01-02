@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rl.agents import NegiAgent, RandomAgent
 from rl.catan_env import (
     ACCEPT, ACTION_ID, ACTIONS, CANCEL, N_ACTIONS, OBS_LAYOUT, OBS_SIZE, REJECT, RESOURCES, TRADES,
-    CatanEnv, SingleAgentEnv, replay_steps, start_agents,
+    CatanEnv, SingleAgentEnv, random_board, replay_steps, start_agents,
 )  # fmt: skip
 from rl.run_log import RunLogger
 
@@ -108,6 +108,64 @@ class TestGames(unittest.TestCase):
     def test_negi_agents(self):
         record = play(CatanEnv(max_turns=20), 0, agents=[NegiAgent(), NegiAgent(), RandomAgent(0), RandomAgent(1)])
         self.assertTrue(record["actions"])
+
+
+class TestFixedBoard(unittest.TestCase):
+    CODE = random_board(1)
+
+    @staticmethod
+    def layout(env):
+        m = env.state.board.map
+        return [(t.resource, t.number) for t in m.land_tiles.values()], {k: sorted(v) for k, v in m.port_nodes.items()}
+
+    def test_same_board_different_dice(self):
+        env = CatanEnv(board=self.CODE, max_turns=30)
+        first = play(env, 1)
+        want = self.layout(env)
+        second = play(env, 2)
+        self.assertEqual(self.layout(env), want)
+        self.assertEqual((first["board"], second["board"]), (self.CODE, self.CODE))
+        self.assertNotEqual(first["actions"], second["actions"])
+
+    def test_recorded_code_gives_the_same_board(self):
+        env = CatanEnv()
+        env.reset(5)
+        want = self.layout(env)
+        again = CatanEnv(board=env.record()["board"])
+        again.reset(9)
+        self.assertEqual(self.layout(again), want)
+
+    def test_bad_board(self):
+        with self.assertRaises(ValueError):
+            CatanEnv(board=self.CODE[:-1] + ("0" if self.CODE[-1] != "0" else "1"))
+
+    def test_placement_is_always_the_same(self):
+        for n in (3, 4):
+            envs = [CatanEnv(num_players=n, board=self.CODE, placement="auto") for _ in range(2)]
+            placed = []
+            for env, seed in zip(envs + envs[:1], (1, 2, 3)):
+                env.reset(seed)
+                self.assertEqual((env.phase, env.turns, env.actions), ("before_roll", 0, []))
+                self.assertEqual(env.vps(), [2] * n)
+                placed.append(env.placed)
+            self.assertEqual(len(placed[0]), 4 * n)
+            self.assertEqual(placed[1:], placed[:1] * 2)
+            given = CatanEnv(num_players=n, board=self.CODE, placement=placed[0])
+            given.reset(4)
+            self.assertEqual(given.placed, placed[0])
+
+    def test_replay_with_placement(self):
+        for board in (self.CODE, None):
+            record = json.loads(json.dumps(play(CatanEnv(board=board, placement="auto", max_turns=60), 3)))
+            for env, _ in replay_steps(record):
+                pass
+            self.assertEqual(json.loads(json.dumps(env.record())), record)
+
+    def test_bad_placement(self):
+        with self.assertRaises(ValueError):
+            CatanEnv(placement="negi")
+        with self.assertRaises(ValueError):
+            CatanEnv(placement=[0, 1]).reset(0)
 
 
 class TestDevRules(unittest.TestCase):

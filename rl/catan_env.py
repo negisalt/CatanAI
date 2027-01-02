@@ -26,10 +26,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "catan") not in sys.path:
     sys.path.insert(0, str(ROOT / "catan"))
 
+from board_code import decode, encode
 from catan_engine import CITY, DEV_CARDS, RESOURCES, ActionPrompt, ActionType, Color, Player, build_map
-from catan_table import Table, TableLog
+from catan_log import Geometry
+from catan_table import Table, TableLog, custom_map
 from negibot2 import HandTracker
-from negotiator import covers
+from negotiator import NegiTrader, covers
 
 MAX_SEATS = 4  # 3人戦でも、観測の大きさは4人分のまま（いない席は0）
 
@@ -168,6 +170,10 @@ class _ReplayLog(TableLog):
         return {**self.data, "geometry": self.geo.to_json()}
 
 
+# 対局が終わったときの、席ごとの戦い方の数字
+PLAY_KEYS = ("settlements", "cities", "roads", "devs", "knights", "bank", "longest_road", "largest_army")
+
+
 # ============================================================ 環境
 class CatanEnv:
     def __init__(
@@ -183,6 +189,8 @@ class CatanEnv:
         vp_reward=0.0,
         logger=None,
         replay_every=0,
+        board=None,
+        placement=None,
     ):
         """
         negotiation: False なら、交渉なし
@@ -195,6 +203,10 @@ class CatanEnv:
         vp_reward: 得点が1点増えるごとの報酬（減ると同じだけ引く）。0 なら勝ち負けだけ
         logger: RunLogger など。対局が終わるたびに logger.write(記録) を呼ぶ
         replay_every: この対局数ごとに、再生アプリの形式の記録も残す（0 なら残さない）
+        board: 盤コード。毎回その盤で対局する（サイコロと発展カードの山は seed で変わる）。None なら対局ごとに違う盤
+        placement: 初期配置（最初の開拓地2つと道2本）の決め方。None なら、ほかの手と同じように外から選ぶ。
+            "auto" なら NegiBot2 が全員分を置き、最初のサイコロから始まる（盤が同じなら、置く場所もいつも同じ）。
+            行動の番号のリスト（env.placed の形）なら、そのとおりに置く
         """
         if num_players not in (3, 4):
             raise ValueError("人数は3人か4人です")
@@ -204,12 +216,18 @@ class CatanEnv:
         self.early_dev, self.free_knights = early_dev, free_knights
         self.vp_reward = vp_reward
         self.logger, self.replay_every = logger, replay_every
+        self._board = None if board is None else custom_map(*decode(board))
+        self.board = None if board is None else _code(self._board)
+        if isinstance(placement, str) and placement != "auto":
+            raise ValueError('placement は None か "auto" か、行動の番号のリストです')
+        self.placement = placement
+        self._auto = None  # 盤が決まっているときに、NegiBot2 が置いた場所を覚えておく
         self.games = 0
         self.table = None
 
     @property
     def config(self):
-        keys = ("negotiation", "counter_offers", "max_offers", "max_turns", "vps_to_win", "early_dev", "free_knights")
+        keys = ("negotiation", "counter_offers", "max_offers", "max_turns", "vps_to_win", "early_dev", "free_knights", "board", "placement")
         return {"num_players": self.n, **{k: getattr(self, k) for k in keys}}
 
     # ---- 対局を始める
@@ -225,7 +243,7 @@ class CatanEnv:
 
         seats = [{"name": "", "ai": False} for _ in range(self.n)]
         # 盤とサイコロの乱数を分ける
-        board = build_map(rng=random.Random(f"board-{self.seed}"))
+        board = self._board or build_map(rng=random.Random(f"board-{self.seed}"))
         players = [_Seat(c) for c in list(Color)[: self.n]]
         self.table = Table(
             seats, keep_log=False, seed=self.seed, game_players=players, catan_map=board, nego=self.negotiation,
@@ -252,10 +270,37 @@ class CatanEnv:
         self.winner = None
         self.actions = []
         self.stats = {k: [0] * self.n for k in ("offers", "counters", "trades")}
+        self.bank_trades = [0] * self.n
         self._static = self._static_obs(board)
-        self._vps = self.vps()
         self._refresh()
+        self.placed = []  # 環境が置いた初期配置（外から選んだときは空）
+        if self.placement is not None:
+            self._place()
+        self._vps = self.vps()
         return self.observe()
+
+    def _place(self):
+        """初期配置を最後まで進める"""
+        plan = self._auto if self.placement == "auto" else self.placement
+        bots = []
+        if plan is None:
+            bots = [NegiTrader(c) for c in self.state.colors]
+            for b in bots:
+                b.before(self.game)
+        while self.phase in ("settlement", "first_road"):
+            if bots:
+                action = self.encode(bots[self.actor].decide(self.game, self.game.playable_actions))
+                for b in bots:
+                    b.step(self.game, self._legal[action])
+            else:
+                action = plan[len(self.placed)] if len(self.placed) < len(plan) else None
+                if action not in self._legal:
+                    raise ValueError("placement の初期配置が、この盤か人数に合いません")
+            self._play(self._legal[action])
+            self.placed.append(action)
+            self._refresh()
+        if self._board is not None:
+            self._auto = self.placed
 
     # ---- いまの状況
     @property
@@ -327,6 +372,8 @@ class CatanEnv:
         self._track(action, lambda: self.table.play(action, validate=False))
         if action.action_type == ActionType.END_TURN:
             self.turns += 1
+        elif action.action_type == ActionType.MARITIME_TRADE:
+            self.bank_trades[self.turn] += 1
 
     def _track(self, action, run):
         self.tracker.pending = action
@@ -547,17 +594,40 @@ class CatanEnv:
         return obs
 
     # ---- 記録
+    def plays(self):
+        """席ごとの戦い方の数字（PLAY_KEYS）。初期配置の分も入る"""
+        ps = self.state.player_state
+        out = {k: [] for k in PLAY_KEYS}
+        for i in range(self.n):
+            p = f"P{i}_"
+            cities = 4 - ps[p + "CITIES_AVAILABLE"]
+            row = (
+                5 - ps[p + "SETTLEMENTS_AVAILABLE"] + cities,  # 置いた開拓地（都市にしたものも数える）
+                cities,
+                15 - ps[p + "ROADS_AVAILABLE"],
+                sum(ps[p + d + "_IN_HAND"] for d in DEV_CARDS) + sum(ps[p + "PLAYED_" + d] for d in DEV_CARDS[:4]),
+                ps[p + "PLAYED_KNIGHT"],
+                self.bank_trades[i],
+                int(ps[p + "HAS_ROAD"]),
+                int(ps[p + "HAS_ARMY"]),
+            )
+            for k, x in zip(PLAY_KEYS, row):
+                out[k].append(x)
+        return out
+
     def record(self):
         """終わった対局の結果。seed・config・actions から、対局をそのまま再現できる"""
         out = {
             "seed": self.seed,
-            "config": self.config,
+            "config": {**self.config, "placement": self.placed or self.placement},
+            "board": _code(self.state.board.map),
             "players": self.names,
             "result": "win" if self.terminated else "turn_limit",
             "winner": self.winner,
             "vps": self.vps(),
             "turns": self.turns,
             **self.stats,
+            "plays": self.plays(),
             "actions": self.actions,
         }
         if self.table.log is not None:
@@ -568,6 +638,17 @@ class CatanEnv:
 class _NoTracker:
     def update(self, game, action):
         pass
+
+
+def _code(board):
+    """盤の盤コード"""
+    geo = Geometry(board)
+    return encode([[t["r"], t["n"]] for t in geo.board()], geo.ports)
+
+
+def random_board(seed=None):
+    """くじで作った盤の盤コード"""
+    return _code(build_map(rng=random.Random(seed)))
 
 
 def replay_steps(record):

@@ -15,8 +15,9 @@ from pathlib import Path
 
 LOG_ROOT = Path(__file__).resolve().parents[1] / "rl_logs"
 SEATS = 4
-COLUMNS = ["game", "seed", "result", "winner", "winner_name", "turns", "steps", "offers", "counters", "trades"] + [
-    f"p{i}_{k}" for i in range(SEATS) for k in ("name", "vp", "offers", "counters", "trades")
+PLAYS = ("settlements", "cities", "roads", "devs", "knights", "bank", "longest_road", "largest_army")
+COLUMNS = ["game", "seed", "result", "winner", "winner_name", "turns", "steps", "offers", "counters", "trades", "board"] + [
+    f"p{i}_{k}" for i in range(SEATS) for k in ("name", "vp", "offers", "counters", "trades") + PLAYS
 ]
 
 
@@ -43,7 +44,7 @@ class RunLogger:
         self.csv.writeheader()
         self.actions_file = open(self.folder / "actions.jsonl", "w", encoding="utf-8") if actions else None
         self.games = self.wins = self.turns = self.trades = 0
-        self.agents = {}  # 名前 -> [座った回数, 勝ち, 得点の合計]
+        self.agents = {}  # 名前 -> [座った回数, 勝ち, 得点の合計, 戦い方の数字の合計]
 
     @staticmethod
     def _new_folder():
@@ -70,14 +71,18 @@ class RunLogger:
             "offers": sum(record["offers"]),
             "counters": sum(record["counters"]),
             "trades": trades,
+            "board": record["board"],
         }
         for i, name in enumerate(names):
             row.update({f"p{i}_name": name, f"p{i}_vp": record["vps"][i]})
             row.update({f"p{i}_{k}": record[k][i] for k in ("offers", "counters", "trades")})
-            a = self.agents.setdefault(name, [0, 0, 0])
+            row.update({f"p{i}_{k}": record["plays"][k][i] for k in PLAYS})
+            a = self.agents.setdefault(name, [0, 0, 0, {k: 0 for k in PLAYS + ("trades",)}])
             a[0] += 1
             a[1] += i == w
             a[2] += record["vps"][i]
+            for k in a[3]:
+                a[3][k] += record["trades"][i] if k == "trades" else record["plays"][k][i]
         self.csv.writerow(row)
         self.csv_file.flush()
         if self.actions_file:
@@ -106,8 +111,9 @@ class RunLogger:
                     "win_rate": round(wins / seats, 4),
                     "win_rate_95": interval(wins, seats),
                     "average_vp": round(vp / seats, 2),
+                    "average_plays": {k: round(x / seats, 2) for k, x in plays.items()},
                 }
-                for name, (seats, wins, vp) in sorted(self.agents.items())
+                for name, (seats, wins, vp, plays) in sorted(self.agents.items())
             },
         }
 

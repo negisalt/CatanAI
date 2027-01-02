@@ -6,8 +6,10 @@
 
 import random
 from functools import partial
+from pathlib import Path
 
 from rl.catan_env import ACCEPT, ACTIONS, CANCEL, OFFER0, REJECT, TRADES, ACTION_ID
+from rl.policy import PolicyAgent, load_policy
 from negotiator import NegiTrader
 
 _TRADE_ID = {t: OFFER0 + i for i, t in enumerate(TRADES)}
@@ -76,3 +78,13 @@ class NegiAgent:
 
 
 AGENTS = {"random": RandomAgent, "negi": NegiAgent}
+
+
+def make_agent(name, seed=None):
+    """AGENTS の名前か、train.py が書いた policy.json の場所から、AIを作る"""
+    if name in AGENTS:
+        return AGENTS[name](seed)
+    if not name.endswith(".json"):
+        raise ValueError(f"{'・'.join(AGENTS)} か、.json のファイルを書いてください")
+    path = Path(name).resolve()
+    return PolicyAgent(load_policy(path)[0], seed, f"{path.parent.name}/{path.stem}")

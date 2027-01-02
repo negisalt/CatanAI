@@ -19,6 +19,64 @@ py rl/selfplay.py --games 8 --agents negi random random random --replay-every 4
 
 交渉なしは `--no-trade`、逆提案なしは `--no-counter`、ほかの設定は `--help` で見られます。
 
+## 同じ盤で「戦い方」を学習する
+
+次のコマンドだけで、学習から力試し、まとめまで進みます。
+
+```powershell
+py rl/train.py --minutes 5
+```
+
+くじで作った1つの盤を最後まで使い続けます。盤を選ぶときは、対局の画面でコピーした「盤コード」を渡します。
+
+```powershell
+py rl/train.py --minutes 30 --board 10HS-59SJ-VMST-0DWS-K0ZF-32QE
+```
+
+- **盤と初期配置は毎回同じで、サイコロと発展カードの山は毎回変わります。** 初期配置は NegiBot2 が全員分を決めるので、置いたあとの戦い方だけを学べます。
+- 全員が同じAIで自己対戦し、勝ちにつながった手を選びやすくします。
+- AIは「都市にする」「最長交易路を取る」「得点の高い相手から奪う」など36個の特徴に、それぞれ重みを付けて手を選びます。重みを見れば、どんな戦い方になったかがわかります。
+- できるのは、この36個の組み合わせで表せる戦い方までです。何手も先を読むことはしません。特徴は `policy.py` で足せます。
+
+結果は `rl_logs/<日時>` に残ります。**まず `strategy.md` を見てください。**
+
+| 名前 | 中身 |
+|---|---|
+| `strategy.md` | 強さ、学習前との打ち方の違い、身についた好み |
+| `policy.json` | 学習した重み |
+| `train.csv` | 学習の経過。途中の勝率と、重みの変わり方 |
+| `checkpoints` | 途中の重み |
+| `evaluation` | 最後の力試しの対局の記録 |
+| `config.json` | 学習の設定 |
+
+よく使う設定です。ほかは `--help` で見られます。
+
+| 書き方 | 意味 |
+|---|---|
+| `--resume rl_logs/<日時>/policy.json` | 続きから、同じ盤で学習する |
+| `--learn-placement` | 初期配置もAIに選ばせて学習する |
+| `--board random` | 対局ごとに違う盤で、どの盤でも通じる戦い方を学習する |
+| `--no-trade` | 交渉なしで学習する |
+| `--workers 4` | 同時に動かす数。パソコンが重いときは減らす |
+
+学習したAIは、ほかのAIと対戦させられます。
+
+```powershell
+py rl/selfplay.py --games 20 --agents rl_logs/<日時>/policy.json negi negi negi --board <盤コード> --fixed-placement
+```
+
+### 自分の学習プログラムで盤を固定する
+
+`CatanEnv` と `SingleAgentEnv` の両方で使えます。
+
+```python
+from rl.catan_env import CatanEnv, random_board
+
+code = random_board()                              # 盤コード。画面でコピーしたものでもよい
+env = CatanEnv(board=code, placement="auto")       # placement を書かなければ、初期配置も自分で選ぶ
+obs = env.reset(seed=0)                            # seed で変わるのは、サイコロと発展カードの山だけ
+```
+
 ## 1つの席だけを学習させる
 
 `SingleAgentEnv` は、ほかの席を決まった相手に任せます。使い方は Gymnasium の環境と同じ形です（Gymnasium は不要）。
@@ -92,8 +150,8 @@ while not env.done:
 
 | 名前 | 中身 |
 |---|---|
-| `games.csv` | 1局1行。勝った席、ターン数、全員の得点、提案・逆提案・成立の回数。Excel で開ける |
-| `summary.json` | AIごとの勝率（95%信頼区間つき）と平均点。最後に書く |
+| `games.csv` | 1局1行。勝った席、ターン数、盤コード、全員の得点、提案・逆提案・成立の回数、建てた数や使った騎士など。Excel で開ける |
+| `summary.json` | AIごとの勝率（95%信頼区間つき）と平均点、打ち方の平均。最後に書く |
 | `actions.jsonl` | 1局1行。seed と全部の手。`replay_steps` で対局を再現し、観測を作り直せる |
 | `replays` | 再生アプリの形式の記録。`replay_every`（`--replay-every`）を付けたときだけ |
 
