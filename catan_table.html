@@ -324,7 +324,7 @@ const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
 const drop=new Set();let dropping=false; // 捨てるために選んだカード（'資源:何枚目'）と、捨てている途中か
-let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',early:'off',knights:'one',theme:'',name:''};
+let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',early:'off',knights:'one',brain:'normal',theme:'',name:''};
 // カードの枚数（発展カードは DEV の順、資源は RN の順）。範囲は play_catan.py の CARD_RANGE と同じ
 const CARD_STD={dev:[14,2,2,2,5],bank:[19,19,19,19,19]},CARD_RANGE={dev:[0,30],bank:[10,40]};
 const clampCard=(kind,n)=>Math.max(CARD_RANGE[kind][0],Math.min(CARD_RANGE[kind][1],n));
@@ -2076,6 +2076,15 @@ ${boardNow?`<div class="boardpre"><svg ${BOX} role="img" aria-label="読み込�
 ${boards.length?`<p class="mut" style="margin-top:8px">最近の盤</p><div class="row">${boards.map((b,i)=>btn('recent:'+i,`${esc(b.n||b.c.slice(0,9)+'…')} <small>${dayOf(b.t)}</small>`,boardNow?.code===b.c?'on':'')).join('')}</div>`:''}
 <p class="mut" style="margin-top:8px">同じになるのは、タイル・数字・港の配置です。手番の順・サイコロ・発展カードの山は、毎回変わります。</p>`;
 }
+// 学習したAIは、学習した盤の4人戦で、AIの席があるときだけ選べる
+const learnedBoards=()=>Array.isArray(S?.learned)?S.learned:[];
+const canLearned=()=>form.board==='code'&&!!boardNow&&learnedBoards().includes(boardNow.code)&&form.size===4&&form.people<4;
+const useLearned=()=>form.brain==='learned'&&canLearned();
+function brainField(pick){
+  const L=learnedBoards();if(!L.length)return'';
+  if(canLearned())return`<div class="field" style="margin-top:12px"><label>AIの種類</label>${pick('brain',[['normal','いつものAI'],['learned','この盤で学習したAI']])}<p class="mut" style="margin-top:4px">学習したAIは、この盤の4人戦だけで強くなったAIです。標準の決まり（交渉あり、騎士は1回だけ、カードの枚数は標準）で学習しました。</p></div>`;
+  return`<p class="mut" style="margin-top:12px">この盤で学習したAIとは、学習した盤の4人戦（AIが1人以上）で対戦できます。</p><div class="row">${L.map((c,i)=>btn('learned:'+i,`学習した盤を使う <small>${esc(c.slice(0,9))}…</small>`,boardNow?.code===c?'on':'')).join('')}</div>`;
+}
 let copied='',copiedTimer=0; // コピーの結果を、描き直しても少しの間ボタンに出す
 const gameCode=()=>S&&S.phase!=='lobby'&&!resetting?S.code:null;
 const codeSection=()=>gameCode()?`<section><h3>この対局の盤コード</h3><p class="url">${esc(S.code)}</p><div class="row" style="margin-top:6px">${btn('copy-board',copied||'コピー')}</div><p class="mut" style="margin-top:6px">始める画面の「盤の配置」で「コードで再現」を選んで貼ると、同じ盤で遊べます。</p></section>`:'';
@@ -2083,7 +2092,7 @@ const showCopied=ok=>{copied=ok?'コピーしました':'コピーできませ�
 // いまの対局と同じ人数・決まり・盤で、始める画面を開く
 function sameAgain(){
   setBoard({code:S.code,tiles:S.tiles.map(([,,r,n])=>[r,n]),ports:{...S.ports}});boardAsk++;
-  Object.assign(form,{board:'code',size:S.players.length,people:S.players.filter(p=>!p.ai).length,pace:S.pace,nego:S.nego===false?'off':'on',open:S.open?'on':'off',early:S.early?'on':'off',knights:S.freeKnights?'many':'one'});
+  Object.assign(form,{board:'code',size:S.players.length,people:S.players.filter(p=>!p.ai).length,pace:S.pace,nego:S.nego===false?'off':'on',open:S.open?'on':'off',early:S.early?'on':'off',knights:S.freeKnights?'many':'one',brain:S.learnedAi?'learned':'normal'});
   if(validCards(S.cards))form.cards={dev:[...S.cards.dev],bank:[...S.cards.bank]};
   resetting=true;
 }
@@ -2258,7 +2267,7 @@ function lobby(){
   }
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>1ターンに使える騎士</label>${S.freeKnights==null?'<p class="mut">選ぶには、黒い画面を閉じて、サーバーを起動し直してください。</p>':pick('knights',[['one','1回だけ'],['many','何度でも']])+'<p class="mut" style="margin-top:4px">「何度でも」では、騎士を同じ番に続けて使えます。ほかの発展カードは、どちらでも何度でも使えます。買った番のカードは使えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る'],['code','コードで再現']])+(form.board==='code'?codeField():''):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${oddList().length?`<p class="odd" style="margin-bottom:8px">カスタマイズ：${oddList().join('と')}を変更</p>`:''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go',S.frame&&form.board==='code'&&!boardNow)}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>1ターンに使える騎士</label>${S.freeKnights==null?'<p class="mut">選ぶには、黒い画面を閉じて、サーバーを起動し直してください。</p>':pick('knights',[['one','1回だけ'],['many','何度でも']])+'<p class="mut" style="margin-top:4px">「何度でも」では、騎士を同じ番に続けて使えます。ほかの発展カードは、どちらでも何度でも使えます。買った番のカードは使えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る'],['code','コードで再現']])+(form.board==='code'?codeField()+brainField(pick):''):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${oddList().length?`<p class="odd" style="margin-bottom:8px">カスタマイズ：${oddList().join('と')}を変更</p>`:''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go',S.frame&&form.board==='code'&&!boardNow)}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -2369,16 +2378,17 @@ document.addEventListener('click',async ev=>{
     case'copy-edit':{const d=await boardApi({board:{tiles:E.tiles,ports:E.ports}}),ok=!d.error&&await copyText(d.code);showCopied(ok);break}
     case'board-log':return pickLog();
     case'recent':return readBoard({code:boards[n[0]].c});
+    case'learned':form.brain='learned';form.size=4;if(form.people>3)form.people=1;return readBoard({code:learnedBoards()[n[0]]});
     case'board-edit':{ // 前に作った配置は、最近の盤に残してから置きかえる
       let made=E;try{made||=JSON.parse(localStorage.getItem('catan-board'))}catch{}
       const old=!made?{error:1}:await boardApi({board:{tiles:made.tiles,ports:made.ports}});if(!old.error&&old.code!==boardNow.code&&!boards.some(x=>x.c===old.code))remember(old.code,'前に作った盤');
       E={...emptyBoard(),tiles:boardNow.tiles.map(t=>[...t]),ports:{...boardNow.ports}};saveBoard();editing=true;break}
-    case'f':form[a[0]]=['pace','board','nego','open','early','knights'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(['nego','open','early','knights'].includes(a[0]))try{localStorage.setItem('catan-'+a[0],form[a[0]])}catch{}if(form.board==='code'&&form.code&&!boardNow&&!boardErr)readBoard({code:form.code});break;
+    case'f':form[a[0]]=['pace','board','nego','open','early','knights','brain'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(['nego','open','early','knights'].includes(a[0]))try{localStorage.setItem('catan-'+a[0],form[a[0]])}catch{}if(form.board==='code'&&form.code&&!boardNow&&!boardErr)readBoard({code:form.code});break;
     case'custom':return openDialog('custom');
     case'custom-std':form.cards=stdCards();saveCards();form.early='off';try{localStorage.setItem('catan-early','off')}catch{}break;
     case'cc':{const c=form.cards[a[0]];(a[1]==='all'?[0,1,2,3,4]:[n[1]]).forEach(i=>{c[i]=clampCard(a[0],c[i]+n[2])});saveCards();break}
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
-      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',open:form.open==='on',early:form.early==='on',freeKnights:form.knights==='many',...(oddCards(form.cards)?{cards:form.cards}:{}),...(editing?{board:{tiles:E.tiles,ports:E.ports}}:S.frame&&form.board==='code'?{board:{tiles:boardNow.tiles,ports:boardNow.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',open:form.open==='on',early:form.early==='on',freeKnights:form.knights==='many',...(oddCards(form.cards)?{cards:form.cards}:{}),...(!editing&&useLearned()?{learned:true}:{}),...(editing?{board:{tiles:E.tiles,ports:E.ports}}:S.frame&&form.board==='code'?{board:{tiles:boardNow.tiles,ports:boardNow.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
     case'side':openSide(ui.side===a[0]?null:a[0]);break;
     case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;

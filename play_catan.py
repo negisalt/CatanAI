@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "catan"))
 
+from board_ai import PLAYERS as LEARNED_PLAYERS, board_ai, learned_boards
 from board_code import encode, read_board
 from catan_engine import BANK_INITIAL, DEV_COUNTS, RESOURCES, ActionPrompt, ActionType
 
@@ -57,6 +58,7 @@ MAX_POLLERS = 32
 MAX_POLLERS_PER_IP = 6
 SOCKET_TIMEOUT = 30
 AI_NAMES = ("ボットA", "ボットB", "ボットC", "ボットD")
+LEARNED_NAMES = ("学習ボットA", "学習ボットB", "学習ボットC", "学習ボットD")
 _FORBIDDEN_PEER_IDS = frozenset({"__proto__", "constructor", "prototype", "toString", "valueOf"})
 _is_junction = getattr(os.path, "isjunction", lambda _path: False)
 
@@ -230,6 +232,7 @@ class Room:
         self.cards = None  # カードの枚数を変えた対局なら、その枚数
         self.early_dev = False  # サイコロを振る前に発展カードを使える対局か
         self.free_knights = False  # 騎士を1ターンに何度でも使える対局か
+        self.ai = None  # この盤で学習したAIで遊ぶなら、そのクラス
         self.hold = None  # (席, いつまで)
         self.hold_uses = {}  # (ターン番号, 手番席, 席) -> 回数
         self.clock = None  # 思考時間（対局中だけ）
@@ -286,11 +289,19 @@ class Room:
         knights_raw = body.get("freeKnights")
         if knights_raw is not None and type(knights_raw) is not bool:
             raise ValueError("操作の内容が正しくありません")
+        learned = body.get("learned")
+        if learned is not None and type(learned) is not bool:
+            raise ValueError("操作の内容が正しくありません")
         catan_map = custom_map(board.get("tiles"), board.get("ports")) if board is not None else None
+        ai = None
+        if learned:
+            ai = board_ai(encode(board["tiles"], board["ports"])) if board is not None else None
+            if ai is None or len(kinds) != LEARNED_PLAYERS:
+                raise ValueError("学習したAIは、学習した盤の4人戦でだけ選べます")
         seats, bots = [], 0
         for kind in kinds:
             if kind == "ai":
-                seats.append({"name": AI_NAMES[bots], "ai": True, "token": None})
+                seats.append({"name": (LEARNED_NAMES if ai else AI_NAMES)[bots], "ai": True, "token": None})
                 bots += 1
             else:
                 seats.append({"name": None, "ai": False, "token": None})
@@ -305,6 +316,7 @@ class Room:
         self.cards = cards
         self.early_dev = early_raw is True
         self.free_knights = knights_raw is True
+        self.ai = ai
         self.host_token = token
         self.table, self.seats, self.hold, self.hold_uses, self.map = None, seats, None, {}, catan_map
         self.start_if_ready()
@@ -354,7 +366,7 @@ class Room:
         if all(s["ai"] or s["token"] for s in self.seats):
             self.table = Table(
                 self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands, cards=self.cards,
-                early_dev=self.early_dev, free_knights=self.free_knights,
+                early_dev=self.early_dev, free_knights=self.free_knights, ai=self.ai,
             )  # fmt: skip
             data = self.table.log.data
             data["boardCode"] = encode([[t["r"], t["n"]] for t in data["tiles"]], data["ports"])
@@ -446,9 +458,10 @@ class Room:
         base["cards"] = self.cards or STANDARD_CARDS
         base["early"] = self.early_dev
         base["freeKnights"] = self.free_knights
+        base["learnedAi"] = self.ai is not None
         base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
-            base.update(urls=self.urls, frame=frame_view())
+            base.update(urls=self.urls, frame=frame_view(), learned=learned_boards())
         if self.table is None:
             seats = [{"name": s["name"], "ai": s["ai"], "ready": bool(s["ai"] or s["token"])} for s in self.seats]
             return {**base, "phase": "lobby", "seats": seats}

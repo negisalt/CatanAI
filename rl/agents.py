@@ -11,6 +11,7 @@ from pathlib import Path
 
 from rl.catan_env import ACCEPT, ACTIONS, CANCEL, OFFER0, REJECT, TRADES, ACTION_ID
 from rl.policy import PolicyAgent, load_policy
+from board_ai import PLAYERS, board_ai
 from negotiator import NegiTrader
 
 _TRADE_ID = {t: OFFER0 + i for i, t in enumerate(TRADES)}
@@ -35,12 +36,13 @@ class NegiAgent:
     """対局の画面と同じAI（NegiBot2 に交渉を足したもの）"""
 
     name = "negi"
+    cls = NegiTrader
 
     def __init__(self, seed=None):
         pass
 
     def start(self, env, seat):
-        self.bot = NegiTrader(env.state.colors[seat])
+        self.bot = self.cls(env.state.colors[seat])
         self.bot.before(env.game)
         env.state.players[seat] = self.bot  # ほかの席の行動も、ここから伝わる
         env.table.seats[seat]["ai"] = True
@@ -100,7 +102,19 @@ class OpeningAgent(NegiAgent):
         return super().__call__(env)
 
 
-AGENTS = {"random": RandomAgent, "negi": NegiAgent}
+class LearnedAgent(NegiAgent):
+    """対局の画面の「この盤で学習したAI」。学習した盤の4人戦でだけ使える"""
+
+    name = "learned"
+
+    def start(self, env, seat):
+        self.cls = board_ai(env.board) if env.n == PLAYERS else None
+        if self.cls is None:
+            raise ValueError("learned は、catan/boards にある盤の4人戦で使ってください（--board に盤コードを書く）")
+        super().start(env, seat)
+
+
+AGENTS = {"random": RandomAgent, "negi": NegiAgent, "learned": LearnedAgent}
 
 
 def make_agent(name, seed=None):

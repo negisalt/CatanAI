@@ -83,6 +83,19 @@ py rl/opening.py --board 10HS-59SJ-VMST-0DWS-K0ZF-32QE
 py rl/selfplay.py --games 20 --agents rl_logs/<日時>/opening.json negi negi negi --board <盤コード>
 ```
 
+### この盤で学習したAI（learned）
+
+`learned` は、対局の画面の「この盤で学習したAI」です。`negi` の先読みと交渉はそのままに、局面の良し悪しの見積もりだけを、1つの盤で学習し直しています。
+最初に置く場所は `negi` と同じで、ほかの人がどこに置いても使えます。
+
+```powershell
+py rl/selfplay.py --games 20 --agents learned negi negi negi --board 10HS-59SJ-VMST-0DWS-K0ZF-32QE
+```
+
+- 使えるのは、`catan/boards` に重みのファイルがある盤の4人戦だけです。
+- `negi` 3人との対局（交渉あり）での勝率は、31.2%（600局、95%信頼区間 27.6〜35.0%。相手の1人は、毎回ちがう場所に初期配置）。互角なら25%です。
+- 重みは、別に作った高速シミュレータで学習しました。そのプログラムはこのフォルダに入っていません。
+
 ### 自分の学習プログラムで盤を固定する
 
 `CatanEnv` と `SingleAgentEnv` の両方で使えます。
