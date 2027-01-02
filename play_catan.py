@@ -228,6 +228,7 @@ class Room:
         self.open_hands = False  # 全員の資源カードが見える対局か
         self.cards = None  # カードの枚数を変えた対局なら、その枚数
         self.early_dev = False  # サイコロを振る前に発展カードを使える対局か
+        self.free_knights = False  # 騎士を1ターンに何度でも使える対局か
         self.hold = None  # (席, いつまで)
         self.hold_uses = {}  # (ターン番号, 手番席, 席) -> 回数
         self.clock = None  # 思考時間（対局中だけ）
@@ -281,6 +282,9 @@ class Room:
         early_raw = body.get("early")
         if early_raw is not None and type(early_raw) is not bool:
             raise ValueError("操作の内容が正しくありません")
+        knights_raw = body.get("freeKnights")
+        if knights_raw is not None and type(knights_raw) is not bool:
+            raise ValueError("操作の内容が正しくありません")
         catan_map = custom_map(board.get("tiles"), board.get("ports")) if board is not None else None
         seats, bots = [], 0
         for kind in kinds:
@@ -299,6 +303,7 @@ class Room:
         self.open_hands = open_raw is True
         self.cards = cards
         self.early_dev = early_raw is True
+        self.free_knights = knights_raw is True
         self.host_token = token
         self.table, self.seats, self.hold, self.hold_uses, self.map = None, seats, None, {}, catan_map
         self.start_if_ready()
@@ -346,7 +351,10 @@ class Room:
 
     def start_if_ready(self):
         if all(s["ai"] or s["token"] for s in self.seats):
-            self.table = Table(self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands, cards=self.cards, early_dev=self.early_dev)
+            self.table = Table(
+                self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands, cards=self.cards,
+                early_dev=self.early_dev, free_knights=self.free_knights,
+            )  # fmt: skip
             self.clock = Clock(self.table)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
@@ -434,6 +442,7 @@ class Room:
         base["open"] = self.open_hands
         base["cards"] = self.cards or STANDARD_CARDS
         base["early"] = self.early_dev
+        base["freeKnights"] = self.free_knights
         base["themes"] = [theme_view(name, files) for name, files in find_themes().items()]
         if host:
             base.update(urls=self.urls, frame=frame_view())
@@ -589,6 +598,7 @@ def table_view(t, me, hold):
         "turn": t.turn,
         "actor": t.actor,
         "rolled": bool(ps[f"P{t.turn}_HAS_ROLLED"]),
+        "playedDev": bool(ps[f"P{t.turn}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]),
         "dice": t.dice,
         "canTrade": t.can_trade(),
         "players": players,

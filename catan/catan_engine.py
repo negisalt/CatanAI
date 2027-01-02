@@ -522,15 +522,18 @@ class Game:
         dev_counts: list[int] | None = None,
         bank: list[int] | None = None,
         early_dev: bool = True,
+        free_knights: bool = False,
     ):
         """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数
-        early_dev=False なら、サイコロを振る前は発展カードを使えない（公式ルールでは使える）"""
+        early_dev=False なら、サイコロを振る前は発展カードを使えない（公式ルールでは使える）
+        free_knights=True なら、騎士だけは「発展カードは1ターンに1枚」に数えず、同じ番に何枚でも使える"""
         self.rng = random.Random(seed) if seed is not None else secrets.SystemRandom()
         self.id = "".join(self.rng.choices(string.ascii_lowercase + string.digits, k=8))
         self.discard_limit = discard_limit
         self.vps_to_win = vps_to_win
         self.friendly_robber = friendly_robber
         self.early_dev = early_dev
+        self.free_knights = free_knights
         cmap = catan_map if catan_map is not None else build_map("BASE", rng=self.rng)
         self.state = State(players, cmap, self.rng, dev_counts, bank)
         for p in self.state.players:
@@ -820,7 +823,8 @@ class Game:
         ps = s.player_state
         ps[f"P{p}_KNIGHT_IN_HAND"] -= 1
         ps[f"P{p}_PLAYED_KNIGHT"] += 1
-        ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
+        if not self.free_knights:
+            ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
         k = ps[f"P{p}_PLAYED_KNIGHT"]
         h = s._army_holder
         if k >= 3 and h != p and (h is None or k > ps[f"P{h}_PLAYED_KNIGHT"]):
@@ -1020,9 +1024,10 @@ class Game:
                 return actions
 
         # 発展カードの使用（early_dev ならサイコロ前でも使用可能）
-        if not ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]:
-            if ps[f"P{p}_KNIGHT_IN_HAND"] > s._bought_this_turn["KNIGHT"]:
-                actions.append(Action(color, ActionType.PLAY_KNIGHT_CARD, None))
+        played = ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]
+        if (self.free_knights or not played) and ps[f"P{p}_KNIGHT_IN_HAND"] > s._bought_this_turn["KNIGHT"]:
+            actions.append(Action(color, ActionType.PLAY_KNIGHT_CARD, None))
+        if not played:
             if ps[f"P{p}_ROAD_BUILDING_IN_HAND"] > s._bought_this_turn["ROAD_BUILDING"]:
                 if ps[f"P{p}_ROADS_AVAILABLE"] > 0 and self._open_edges(p):
                     actions.append(Action(color, ActionType.PLAY_ROAD_BUILDING, None))

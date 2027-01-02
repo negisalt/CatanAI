@@ -96,7 +96,7 @@ class View:
         "m", "n", "building", "road", "robber", "settlements", "cities", "roads",
         "hand", "total", "vp", "hidden_vp", "devs", "dev_count", "mystery", "knights",
         "road_len", "road_holder", "army_holder", "bank", "deck", "extra", "played_dev",
-        "free_roads", "tempo", "cache", "me",
+        "free_roads", "free_knights", "tempo", "cache", "me",
     )  # fmt: skip
 
     @staticmethod
@@ -138,6 +138,11 @@ class View:
         v.extra = 0  # 盗賊で奪った（中身を知らない想定の）カード
         v.played_dev = ps[f"P{me}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]
         v.free_roads = s.free_roads_available if s.is_road_building else 0
+        # 1ターンに何度でも騎士を使える対局で、この番にまだ使える騎士の枚数（1回だけの対局では None）
+        v.free_knights = None
+        if getattr(game, "free_knights", False):
+            mine = s.current_turn_index == me
+            v.free_knights = v.devs[0] - s._bought_this_turn["KNIGHT"] if mine else 0
         v.tempo = [0] * n
         v.cache = {}
         return v
@@ -219,7 +224,10 @@ class View:
         self.dev_count[p] -= 1
         self.knights = list(self.knights)
         self.knights[p] += 1
-        self.played_dev = True
+        if self.free_knights is None:
+            self.played_dev = True
+        else:
+            self.free_knights -= 1
         h = self.army_holder
         if self.knights[p] >= 3 and h != p and (
             h is None or self.knights[p] > self.knights[h]
@@ -638,15 +646,16 @@ class Planner:
                 out.append(([self.act(ActionType.BUILD_ROAD, e)], w))
             return out
 
+        knight = v.devs[0] and not v.played_dev if v.free_knights is None else v.free_knights > 0
+        if "KNIGHT" in playable and knight:
+            w0 = v.copy()
+            w0.play_knight()
+            best = max(
+                (w for _, w in self.robber_moves(w0)), key=self.evaluate, default=None
+            )
+            if best is not None:
+                out.append(([self.act(ActionType.PLAY_KNIGHT_CARD)], best))
         if not v.played_dev:
-            if "KNIGHT" in playable and v.devs[0]:
-                w0 = v.copy()
-                w0.play_knight()
-                best = max(
-                    (w for _, w in self.robber_moves(w0)), key=self.evaluate, default=None
-                )
-                if best is not None:
-                    out.append(([self.act(ActionType.PLAY_KNIGHT_CARD)], best))
             if not after_roll:
                 return out
             if "ROAD_BUILDING" in playable and v.devs[3] and len(v.roads[me]) < 15:
