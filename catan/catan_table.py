@@ -79,7 +79,9 @@ def custom_map(tiles, ports):
         raise ValueError("数字は、砂漠以外のタイルに1つずつ置いてください")
     if Counter(n for n in numbers if n is not None) != Counter(base.numbers):
         raise ValueError("盤の数字の枚数が合いません")
-    if set(port_kinds) != set(FRAME.ports) or Counter(port_kinds.values()) != Counter(base.port_resources):
+    if set(port_kinds) != set(FRAME.ports):
+        raise ValueError("港の場所が、この卓の盤と違います")
+    if Counter(port_kinds.values()) != Counter(base.port_resources):
         raise ValueError("港の数が合いません")
 
     # Catanatronは、渡したリストの後ろから順に置いていく

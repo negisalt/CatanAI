@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "catan"))
 
+from board_code import encode, read_board
 from catan_engine import BANK_INITIAL, DEV_COUNTS, RESOURCES, ActionPrompt, ActionType
 
 from catan_log import COLORS, LOG_DIR
@@ -355,6 +356,8 @@ class Room:
                 self.seats, catan_map=self.map, nego=self.nego, open_hands=self.open_hands, cards=self.cards,
                 early_dev=self.early_dev, free_knights=self.free_knights,
             )  # fmt: skip
+            data = self.table.log.data
+            data["boardCode"] = encode([[t["r"], t["n"]] for t in data["tiles"]], data["ports"])
             self.clock = Clock(self.table)
             print(f"対局を始めました。記録: {self.table.log.path}")
 
@@ -606,6 +609,7 @@ def table_view(t, me, hold):
         "nodes": [[geo.v[n] for n in nodes] for _, _, _, nodes in geo.tiles],
         "edges": geo.edges,
         "ports": data["ports"],
+        "code": data["boardCode"],
         "robber": geo.tile_id[state.board.robber_coordinate],
         "buildings": buildings,
         "roads": sorted(roads.items()),
@@ -938,8 +942,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             raise ValueError("操作の内容が正しくありません")
         with ROOM.lock:
-            if path in ("/api/new", "/api/replace", "/api/p2p/views") and not self.is_host():
+            if path in ("/api/new", "/api/board", "/api/replace", "/api/p2p/views") and not self.is_host():
                 raise ValueError("この操作は、サーバーを動かしているPCからだけできます")
+            if path == "/api/board":  # 盤コードと配置の変換だけ。対局は変わらない
+                return self.send(read_board(body))
             if path == "/api/new":
                 return self.send(ROOM.new(body))
             if path == "/api/replace":
