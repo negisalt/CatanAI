@@ -598,7 +598,7 @@ def table_view(t, me, hold):
         "turn": t.turn,
         "actor": t.actor,
         "rolled": bool(ps[f"P{t.turn}_HAS_ROLLED"]),
-        "playedDev": bool(ps[f"P{t.turn}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]),
+        "playedKnight": bool(ps[f"P{t.turn}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]),
         "dice": t.dice,
         "canTrade": t.can_trade(),
         "players": players,

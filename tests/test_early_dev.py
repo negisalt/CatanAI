@@ -65,7 +65,7 @@ class TestEarlyDev(unittest.TestCase):
         room.act(me, {"do": "move", "key": "knight"})
         self.assertEqual(t.state.current_prompt, ActionPrompt.MOVE_ROBBER)
         room.act(me, {"do": "move", "key": next(m for m in room.view(t.seats[me]["token"], False)["moves"])})
-        self.assertFalse(KEYS & self.kinds(room, me))  # 1ターンに1枚まで
+        self.assertEqual(KEYS & self.kinds(room, me), KEYS - {"knight"})  # 騎士は1ターンに1枚まで
 
     def test_allowed_when_customized(self):
         for key in ("knight", "roadbuild", "mono:0", "yop:0:1"):

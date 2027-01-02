@@ -153,13 +153,14 @@ class Table:
     def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False, cards=None, early_dev=False, free_knights=False):
         """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える。
         cards={"dev": 発展カードの枚数, "bank": 銀行の資源の枚数} なら、カードの枚数を標準から変える。
-        early_dev=True なら、サイコロを振る前にも発展カードを使える。free_knights=True なら、騎士を1ターンに何度でも使える"""
+        early_dev=True なら、サイコロを振る前にも発展カードを使える。騎士は1ターンに1枚まで（free_knights=True なら何枚でも）、
+        ほかの発展カードは何枚でも使える"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
             (self.AI if s["ai"] else Human)(c) for c, s in by_color.items()
         ]
-        kwargs = {"early_dev": early_dev, "free_knights": free_knights}
+        kwargs = {"early_dev": early_dev, "dev_limit": None if free_knights else "knight"}
         if seed is not None:
             kwargs["seed"] = seed
         if cards:
@@ -183,6 +184,7 @@ class Table:
             self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}{'・カード枚数変更' if cards else ''}{'・振る前の発展カードあり' if early_dev else ''}{'・騎士は何度でも' if free_knights else ''}の対戦")
             self.log.data["earlyDev"] = early_dev  # サイコロを振る前に発展カードを使える対局か
             self.log.data["freeKnights"] = free_knights  # 騎士を1ターンに何度でも使える対局か
+            self.log.data["freeDevs"] = True  # 騎士のほかの発展カードを、1ターンに何度でも使える対局か（前の記録にはない）
             if cards:
                 self.log.data["cards"] = cards
 

@@ -680,7 +680,7 @@ function sanitizeView(raw){
     turn:intIn(raw.turn,0,n-1,0),
     actor:intIn(raw.actor,0,n-1,0),
     rolled:!!raw.rolled,
-    playedDev:!!raw.playedDev,
+    playedKnight:!!raw.playedKnight,
     dice,
     canTrade:!!raw.canTrade,
     players,tiles,nodes,edges,ports,
@@ -1757,7 +1757,7 @@ function myCards(){
   if(me.devs){
     const use=[can('knight'),group('yop').length,group('mono').length,can('roadbuild'),0];
     // まだ使えない理由があるカードは、押すとその理由を出す
-    const now=S.turn===S.me&&S.actor===S.me&&S.phase==='turn',wait=i=>!now?'':!S.rolled&&S.early===false?'roll':S.playedDev&&!(i===0&&S.freeKnights)?'once':'';
+    const now=S.turn===S.me&&S.actor===S.me&&S.phase==='turn',wait=i=>!now?'':!S.rolled&&S.early===false?'roll':i===0&&S.playedKnight&&!S.freeKnights?'once':'';
     const face=i=>`<i>${DEV[i]}</i><u aria-hidden="true">${DI[i]}</u>`;
     h+=`<div><div class="cards" style="padding:3px 1px" aria-label="発展カード">${me.dev.map((k,i)=>times(k,j=>i===4?`<span class="rc dv">${face(i)}</span>`:wait(i)?btn(`card-wait:${i}:${j}:${wait(i)}`,face(i),'rc dv wait').replace('<button','<button aria-disabled="true"'):btn(`card:${i}:${j}`,face(i),'rc dv '+(card===i&&cardAt===j?'on':''),!use[i]))).join('')}</div></div></div>`;
   }else h+='</div>';
@@ -2169,7 +2169,7 @@ function lobby(){
   if(hasLocalServer&&S.host&&(!waiting||resetting))h+=`<div class="mode-tabs">${btn('net:local','部屋を作る（ホスト）','on')}${btn('net:p2p-guest','P2Pで参加する（ゲスト）')}</div>`;
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
   if(waiting){
-    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.early==null?'':`<p>振る前の発展カード：${S.early?'<b class="odd">許可</b>':'禁止'}</p>`}${S.freeKnights==null?'':`<p>1ターンに使える騎士：${S.freeKnights?'<b class="odd">何度でも</b>':'1回だけ'}</p>`}${S.cards==null?'':oddCards(S.cards)?`<p>カードの枚数：<b class="odd">変更あり</b></p><div class="mut">${cardList(S.cards)}</div>`:'<p>カードの枚数：標準</p>'}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
+    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.early==null?'':`<p>振る前の発展カード：${S.early?'<b class="odd">許可</b>':'禁止'}</p>`}${S.freeKnights==null?'':`<p>1ターンに使える騎士：${S.freeKnights?'<b class="odd">何度でも</b>':'1回だけ'}（ほかの発展カードは何度でも）</p>`}${S.cards==null?'':oddCards(S.cards)?`<p>カードの枚数：<b class="odd">変更あり</b></p><div class="mut">${cardList(S.cards)}</div>`:'<p>カードの枚数：標準</p>'}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
     if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">同じWi-Fiの人はこちらのアドレスでも参加できます。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
     h+='</div>';
     if(S.host)h+=`<div class="panel"><h2>離れた人を招待（P2P）</h2>${p2pHostPanel(false)}</div>`;
@@ -2187,7 +2187,7 @@ function lobby(){
   }
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>1ターンに使える騎士</label>${S.freeKnights==null?'<p class="mut">選ぶには、黒い画面を閉じて、サーバーを起動し直してください。</p>':pick('knights',[['one','1回だけ'],['many','何度でも']])+'<p class="mut" style="margin-top:4px">「何度でも」では、騎士を同じ番に続けて使えます。買った番には使えません。ほかの発展カードは1ターンに1枚です。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${oddList().length?`<p class="odd" style="margin-bottom:8px">カスタマイズ：${oddList().join('と')}を変更</p>`:''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>1ターンに使える騎士</label>${S.freeKnights==null?'<p class="mut">選ぶには、黒い画面を閉じて、サーバーを起動し直してください。</p>':pick('knights',[['one','1回だけ'],['many','何度でも']])+'<p class="mut" style="margin-top:4px">「何度でも」では、騎士を同じ番に続けて使えます。ほかの発展カードは、どちらでも何度でも使えます。買った番のカードは使えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${oddList().length?`<p class="odd" style="margin-bottom:8px">カスタマイズ：${oddList().join('と')}を変更</p>`:''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -2267,7 +2267,7 @@ document.addEventListener('click',async ev=>{
       for(const r of cards)if(!await act('move',{key:'discard:'+r}))break;
       dropping=false;break}
     case'unsel':sel=null;break;
-    case'card-wait':return toast(a[2]==='roll'?'発展カードは、サイコロを振ってから使えます':S.freeKnights?'騎士のほかの発展カードは、1ターンに1枚までです':'発展カードは、1ターンに1枚までです');
+    case'card-wait':return toast(a[2]==='roll'?'発展カードは、サイコロを振ってから使えます':'騎士は、1ターンに1枚までです');
     case'card':card=card===n[0]&&cardAt===n[1]?null:n[0];cardAt=n[1];yop=[];break;
     case'yop':yop.push(n[0]);if(yop.length===2){const key='yop:'+[...yop].sort().join(':');if(can(key))return move(key);toast('銀行にその組み合わせがありません');yop=[]}break;
     case'add':draft[a[0]][n[1]]++;break;

@@ -96,7 +96,7 @@ class View:
         "m", "n", "building", "road", "robber", "settlements", "cities", "roads",
         "hand", "total", "vp", "hidden_vp", "devs", "dev_count", "mystery", "knights",
         "road_len", "road_holder", "army_holder", "bank", "deck", "extra", "played_dev",
-        "free_roads", "free_knights", "tempo", "cache", "me",
+        "free_roads", "dev_left", "robbed", "tempo", "cache", "me",
     )  # fmt: skip
 
     @staticmethod
@@ -138,11 +138,16 @@ class View:
         v.extra = 0  # 盗賊で奪った（中身を知らない想定の）カード
         v.played_dev = ps[f"P{me}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]
         v.free_roads = s.free_roads_available if s.is_road_building else 0
-        # 1ターンに何度でも騎士を使える対局で、この番にまだ使える騎士の枚数（1回だけの対局では None）
-        v.free_knights = None
-        if getattr(game, "free_knights", False):
+        # この番にまだ使える発展カードの枚数（DEV_NAMES の順）。全部合わせて1枚までの決まり（公式ルール）では None
+        limit = getattr(game, "dev_limit", "all")
+        v.dev_left = None
+        if limit != "all":
             mine = s.current_turn_index == me
-            v.free_knights = v.devs[0] - s._bought_this_turn["KNIGHT"] if mine else 0
+            left = [k - s._bought_this_turn[d] if mine else 0 for k, d in zip(v.devs[:4], DEV_NAMES)]
+            if limit == "knight":
+                left[0] = 0 if v.played_dev else min(1, left[0])
+            v.dev_left = tuple(left)
+        v.robbed = ()  # 先読みの中で、もう独占した資源
         v.tempo = [0] * n
         v.cache = {}
         return v
@@ -217,6 +222,17 @@ class View:
     def gain(self, cards):
         self.pay(tuple(-c for c in cards))
 
+    def can_dev(self, i):
+        if self.dev_left is None:
+            return self.devs[i] > 0 and not self.played_dev
+        return self.dev_left[i] > 0
+
+    def spend_dev(self, i):
+        if self.dev_left is None:
+            self.played_dev = True
+        else:
+            self.dev_left = tuple(k - (j == i) for j, k in enumerate(self.dev_left))
+
     def play_knight(self):
         p = self.me
         self.devs = (self.devs[0] - 1,) + self.devs[1:]
@@ -224,10 +240,7 @@ class View:
         self.dev_count[p] -= 1
         self.knights = list(self.knights)
         self.knights[p] += 1
-        if self.free_knights is None:
-            self.played_dev = True
-        else:
-            self.free_knights -= 1
+        self.spend_dev(0)
         h = self.army_holder
         if self.knights[p] >= 3 and h != p and (
             h is None or self.knights[p] > self.knights[h]
@@ -646,8 +659,7 @@ class Planner:
                 out.append(([self.act(ActionType.BUILD_ROAD, e)], w))
             return out
 
-        knight = v.devs[0] and not v.played_dev if v.free_knights is None else v.free_knights > 0
-        if "KNIGHT" in playable and knight:
+        if "KNIGHT" in playable and v.can_dev(0):
             w0 = v.copy()
             w0.play_knight()
             best = max(
@@ -655,15 +667,15 @@ class Planner:
             )
             if best is not None:
                 out.append(([self.act(ActionType.PLAY_KNIGHT_CARD)], best))
-        if not v.played_dev:
-            if not after_roll:
-                return out
-            if "ROAD_BUILDING" in playable and v.devs[3] and len(v.roads[me]) < 15:
+        if not after_roll:
+            return out
+        if v.dev_left is not None or not v.played_dev:
+            if "ROAD_BUILDING" in playable and v.can_dev(3) and len(v.roads[me]) < 15:
                 if v.open_edges(me):
                     w = self.use_dev(v, 3)
                     w.free_roads = min(2, 15 - len(v.roads[me]))
                     out.append(([self.act(ActionType.PLAY_ROAD_BUILDING)], w))
-            if "YEAR_OF_PLENTY" in playable and v.devs[1]:
+            if "YEAR_OF_PLENTY" in playable and v.can_dev(1):
                 for a in range(5):
                     for b in range(a, 5):
                         cards = [0] * 5
@@ -684,8 +696,10 @@ class Planner:
                                 w,
                             )
                         )
-            if "MONOPOLY" in playable and v.devs[2]:
+            if "MONOPOLY" in playable and v.can_dev(2):
                 for r in range(5):
+                    if r in v.robbed:
+                        continue
                     got = [
                         min(int(self.est[q][r] + 0.35), v.total[q]) if q != me else 0
                         for q in range(v.n)
@@ -693,6 +707,7 @@ class Planner:
                     if not sum(got):
                         continue
                     w = self.use_dev(v, 2)
+                    w.robbed = v.robbed + (r,)
                     w.total = [t - g for t, g in zip(w.total, got)]
                     hand = list(w.hand)
                     hand[r] += sum(got)
@@ -700,8 +715,6 @@ class Planner:
                     w.total[me] = sum(hand)
                     w.cache = {}
                     out.append(([self.act(ActionType.PLAY_MONOPOLY, RESOURCES[r])], w))
-        if not after_roll:
-            return out
 
         rates = v.rates(me)
         hand = v.hand
@@ -791,7 +804,7 @@ class Planner:
         w.devs = tuple(d)
         w.dev_count = list(w.dev_count)
         w.dev_count[w.me] -= 1
-        w.played_dev = True
+        w.spend_dev(i)
         w.cache = {k: x for k, x in w.cache.items() if k != ("pub", w.me)}
         return w
 

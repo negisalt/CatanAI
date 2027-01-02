@@ -1,4 +1,4 @@
-"""騎士を1ターンに何度でも使える対局（標準は1回だけ）のテスト"""
+"""1ターンに使える発展カードの枚数（騎士は1回だけか何度でも、ほかは何度でも）のテスト"""
 
 import sys
 import tempfile
@@ -9,17 +9,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "catan")]
 
 import catan_log
-from catan_engine import RESOURCES, ActionPrompt, ActionType
+from catan_engine import RESOURCES, ActionPrompt, ActionType, Color, Game, Player
 from catan_table import Table
 from play_catan import Room
 
 # テストの対局を logs フォルダに混ぜない
 catan_log.LOG_DIR = Path(tempfile.mkdtemp())
 KNIGHT, MONOPOLY = ActionType.PLAY_KNIGHT_CARD, ActionType.PLAY_MONOPOLY
+PLENTY, ROADS = ActionType.PLAY_YEAR_OF_PLENTY, ActionType.PLAY_ROAD_BUILDING
 SEATS = [{"name": f"P{i}", "ai": True} for i in range(3)]
 
 
-class TestFreeKnights(unittest.TestCase):
+class TestDevLimit(unittest.TestCase):
     def table(self, rolled=True, **options):
         """席0の番で、騎士4枚と独占2枚を持っているところ"""
         t = Table(SEATS, seed=5, keep_log=False, nego=False, **options)
@@ -43,21 +44,72 @@ class TestFreeKnights(unittest.TestCase):
             self.assertEqual(self.kinds(t), {ActionType.MOVE_ROBBER})  # 盗賊を動かすまで、次の騎士は使えない
             self.play(t, ActionType.MOVE_ROBBER)
 
-    def test_standard_is_one_card_per_turn(self):
+    def test_one_knight_and_any_number_of_others(self):
         t = self.table()
-        self.knight(t)
+        self.play(t, MONOPOLY)
+        self.knight(t)  # ほかのカードのあとでも、騎士を1枚使える
+        self.assertNotIn(KNIGHT, self.kinds(t))
+        self.play(t, MONOPOLY)
+        self.assertEqual(self.ps["P0_PLAYED_MONOPOLY"], 2)
+        self.assertNotIn(MONOPOLY, self.kinds(t))  # 手札にもうない
+
+    def test_many_knights_mixed_with_others(self):
+        t = self.table(free_knights=True)
+        for kind in (KNIGHT, MONOPOLY, KNIGHT, KNIGHT, MONOPOLY, KNIGHT):
+            self.knight(t) if kind == KNIGHT else self.play(t, kind)
+        self.assertEqual((self.ps["P0_PLAYED_KNIGHT"], self.ps["P0_PLAYED_MONOPOLY"]), (4, 2))
+        self.assertTrue(self.ps["P0_HAS_ARMY"])
+
+    def test_road_building_twice_finishes_roads_first(self):
+        t = self.table()
+        self.ps["P0_ROAD_BUILDING_IN_HAND"] = 2
+        t.game.playable_actions = t.game._generate_playable_actions()
+        before = self.ps["P0_ROADS_AVAILABLE"]
+        for _ in range(2):
+            self.play(t, ROADS)
+            for _ in range(2):
+                self.assertEqual(self.kinds(t), {ActionType.BUILD_ROAD})
+                self.play(t, ActionType.BUILD_ROAD)
+        self.assertEqual(self.ps["P0_ROADS_AVAILABLE"], before - 4)
+
+    def test_plenty_until_the_bank_is_empty(self):
+        t = self.table()
+        self.ps["P0_YEAR_OF_PLENTY_IN_HAND"] = 3
+        t.state.resource_freqdeck[:] = [2, 0, 1, 0, 0]
+        t.game.playable_actions = t.game._generate_playable_actions()
+        self.play(t, PLENTY)
+        self.play(t, PLENTY)  # 残りの1枚だけをもらう
+        self.assertEqual(sum(t.state.resource_freqdeck), 0)
+        self.assertNotIn(PLENTY, self.kinds(t))
+
+    def test_others_bought_this_turn_are_not_usable(self):
+        t = self.table()
+        t.state._bought_this_turn["MONOPOLY"] = 1
+        t.game.playable_actions = t.game._generate_playable_actions()
+        self.play(t, MONOPOLY)
+        self.assertEqual(self.ps["P0_MONOPOLY_IN_HAND"], 1)
+        self.assertNotIn(MONOPOLY, self.kinds(t))
+
+    def test_engine_alone_keeps_the_official_rule(self):
+        t = self.table()
+        t.game.dev_limit = Game([Player(c) for c in list(Color)[:3]], seed=1).dev_limit
+        self.assertEqual(t.game.dev_limit, "all")
+        self.play(t, MONOPOLY)
         self.assertFalse({KNIGHT, MONOPOLY} & self.kinds(t))
 
-    def test_many_knights_and_one_other_card(self):
-        t = self.table(free_knights=True)
-        self.knight(t)
-        self.knight(t)
-        self.assertLessEqual({KNIGHT, MONOPOLY}, self.kinds(t))
-        self.play(t, MONOPOLY)  # 騎士のあとでも、ほかのカードを1枚使える
-        self.assertNotIn(MONOPOLY, self.kinds(t))
-        self.knight(t)  # ほかのカードのあとでも、騎士を使える
-        self.assertEqual(self.ps["P0_PLAYED_KNIGHT"], 3)
-        self.assertTrue(self.ps["P0_HAS_ARMY"])
+    def test_ai_uses_two_plenties_to_win(self):
+        """発見2枚で都市の材料がそろって勝てるとき、AIは続けて使う"""
+        t = self.table()
+        for d in ("KNIGHT", "MONOPOLY"):
+            self.ps[f"P0_{d}_IN_HAND"] = 0
+        self.ps.update({"P0_YEAR_OF_PLENTY_IN_HAND": 2, "P0_ACTUAL_VICTORY_POINTS": 9, "P0_VICTORY_POINTS": 9})
+        for r, k in zip(RESOURCES, (0, 0, 0, 1, 0)):
+            self.ps[f"P0_{r}_IN_HAND"] = k
+        t.game.playable_actions = t.game._generate_playable_actions()
+        while t.winner is None and t.turn == 0:
+            t.ai_step()
+        self.assertEqual(t.winner, 0)
+        self.assertEqual(self.ps["P0_PLAYED_YEAR_OF_PLENTY"], 2)
 
     def test_knights_bought_this_turn_are_not_usable(self):
         t = self.table(free_knights=True)
@@ -72,9 +124,12 @@ class TestFreeKnights(unittest.TestCase):
             for free in (False, True):
                 t = self.table(rolled=False, early_dev=early, free_knights=free)
                 self.assertEqual(KNIGHT in self.kinds(t), early)
+                self.assertEqual(MONOPOLY in self.kinds(t), early)
                 if early:
                     self.knight(t)
                     self.assertEqual(KNIGHT in self.kinds(t), free)
+                    self.play(t, MONOPOLY)
+                    self.assertIn(MONOPOLY, self.kinds(t))
                     self.assertFalse(self.ps["P0_HAS_ROLLED"])
 
     def test_army_can_win_in_the_middle_of_a_turn(self):
@@ -104,7 +159,7 @@ class TestFreeKnights(unittest.TestCase):
             for options, want in (({}, False), ({"freeKnights": True}, True), ({"freeKnights": None}, False)):
                 room.new({"seats": ["ai"] * 3, **options})
                 self.assertIs(room.view(None, False)["freeKnights"], want)
-                self.assertIs(room.table.game.free_knights, want)
+                self.assertEqual(room.table.game.dev_limit, None if want else "knight")
                 self.assertIs(room.table.log.data["freeKnights"], want)
             for bad in ("many", 1, []):
                 with self.assertRaises(ValueError):
