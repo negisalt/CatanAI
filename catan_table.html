@@ -79,7 +79,7 @@ h2{font-size:14px;font-weight:700}
 .small .rc{width:36px;height:50px;border-radius:6px}
 .small .rc u{font-size:16px;left:3px;right:3px;bottom:3px;top:18px}
 button.rc:hover:not(:disabled),button.rc:focus-visible{transform:translateY(-3px);border-color:#fff}
-.rc:disabled{opacity:1;filter:grayscale(.75) brightness(.78)}
+.rc:disabled,.rc.wait{opacity:1;filter:grayscale(.75) brightness(.78)}
 .rc.pick{box-shadow:0 0 0 2px var(--glow)}
 /* 捨て札に選んだカードは、少し上に上げる */
 .picking .fan{padding-top:12px;row-gap:14px}
@@ -322,7 +322,7 @@ const zero=()=>[0,0,0,0,0];
 const newDraft=()=>({give:zero(),get:zero(),to:null,parent:null});
 draft=newDraft();
 const drop=new Set();let dropping=false; // 捨てるために選んだカード（'資源:何枚目'）と、捨てている途中か
-let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',theme:'',name:''};
+let form={people:1,size:4,pace:'normal',board:'random',nego:'on',open:'off',early:'off',theme:'',name:''};
 // カードの枚数（発展カードは DEV の順、資源は RN の順）。範囲は play_catan.py の CARD_RANGE と同じ
 const CARD_STD={dev:[14,2,2,2,5],bank:[19,19,19,19,19]},CARD_RANGE={dev:[0,30],bank:[10,40]};
 const clampCard=(kind,n)=>Math.max(CARD_RANGE[kind][0],Math.min(CARD_RANGE[kind][1],n));
@@ -331,7 +331,7 @@ const oddCards=c=>validCards(c)&&Object.keys(CARD_STD).some(k=>c[k].some((n,i)=>
 const stdCards=()=>({dev:[...CARD_STD.dev],bank:[...CARD_STD.bank]});
 form.cards=stdCards();
 try{const c=JSON.parse(localStorage.getItem('catan-cards'));if(validCards(c))form.cards={dev:c.dev,bank:c.bank}}catch{}
-try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on';form.open=localStorage.getItem('catan-open')==='on'?'on':'off'}catch{}
+try{form.name=localStorage.getItem('catan-name')||'';form.theme=localStorage.getItem('catan-theme')||'';form.nego=localStorage.getItem('catan-nego')==='off'?'off':'on';form.open=localStorage.getItem('catan-open')==='on'?'on':'off';form.early=localStorage.getItem('catan-early')==='on'?'on':'off'}catch{}
 const activeToken=()=>netMode==='p2p-guest'?p2pGuest.token:token;
 
 /* ---------- P2P 基盤（WebRTC DataChannel + 軽量MQTTシグナリング + 手動圧縮SDP） ---------- */
@@ -573,6 +573,7 @@ function sanitizeView(raw){
     nego:raw.nego!==false,
     open:raw.open===true,
     cards:validCards(raw.cards)?{dev:[...raw.cards.dev],bank:[...raw.cards.bank]}:null,
+    early:typeof raw.early==='boolean'?raw.early:null,
     themes:localThemes,
   };
   if(raw.phase==='lobby'){
@@ -1601,8 +1602,11 @@ const paceNow=()=>roomOpen()&&!resetting?S.pace:form.pace;
 // カスタマイズは、対局を始める画面だけに出す。窓は設定と同じものを使う
 let dialogOf='settings';
 const atStart=()=>!!S?.host&&!editing&&(resetting||S.phase==='lobby'&&!S.seats?.length);
-const customGear=()=>{const odd=oddCards(form.cards),name=odd?'カスタマイズ（変更あり）':'カスタマイズ';return`<button class="gear custom" data-k="custom" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h9M19 18h1"/><circle cx="15" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="16" cy="18" r="2.4"/></svg>${odd?'<i class="dot"></i>':''}</button>`};
-const custom=()=>`<div class="top"><h2 id="settings-title">カスタマイズ</h2>${btn('close','閉じる')}</div><section>${cardsField()}</section>`;
+// 標準から変えているもの。対局のサーバーが古くて使えないものは数えない
+const oddList=()=>[S?.early!=null&&form.early==='on'&&'振る前の発展カード',S?.cards!=null&&oddCards(form.cards)&&'カードの枚数'].filter(Boolean);
+const customGear=()=>{const odd=oddList().length>0,name=odd?'カスタマイズ（変更あり）':'カスタマイズ';return`<button class="gear custom" data-k="custom" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h9M19 18h1"/><circle cx="15" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="16" cy="18" r="2.4"/></svg>${odd?'<i class="dot"></i>':''}</button>`};
+const custom=()=>`<div class="top"><h2 id="settings-title">カスタマイズ</h2>${btn('close','閉じる')}</div><section><p>いまの設定：<span id="cc-state" class="${oddList().length?'odd':'mut'}">${oddList().length?'変更あり':'標準'}</span></p><div class="row">${btn('custom-std','標準に戻す')}</div></section><section><h3>サイコロを振る前の発展カード</h3>${earlyField()}</section><section>${cardsField()}</section>`;
+const earlyField=()=>S.early==null?'<p class="mut">変えるには、黒い画面を閉じて、サーバーを起動し直してください。</p>':`<div class="row">${[['off','禁止'],['on','許可']].map(([k,l])=>`<button data-k="f:early:${k}" class="${form.early===k?'on':''}" aria-pressed="${form.early===k}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「許可」にすると、自分の番が来てすぐ、サイコロを振る前にも発展カードを使えます。</p>`;
 const dialogBody=()=>dialogOf==='custom'?custom():settings();
 function openDialog(of){dialogOf=of;const box=$('#settings');box.innerHTML=dialogBody();box.showModal();box.scrollTop=0}
 const settings=()=>`<div class="top"><h2 id="settings-title">設定</h2>${btn('close','閉じる')}</div>${S&&(S.me!=null||S.host)?`<section><h3>AIの速さ</h3><div class="row">${PACES.map(([k,l])=>`<button data-k="pace:${k}" class="${paceNow()===k?'on':''}" aria-pressed="${paceNow()===k}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">対局している全員に効きます。対局中に変えると、すぐに変わります。</p></section>`:''}<section><h3>思考時間</h3><div class="row">${[['on','表示する'],['off','表示しない']].map(([k,l])=>`<button data-k="clock:${k}" class="${clock===(k==='on')?'on':''}" aria-pressed="${clock===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">得点の欄に、番ごとの時間と合計を出します。終わった番の時間は「記録」にも出ます。AIは計算にかかった時間です。この端末だけの設定です。</p></section><section><h3>サイコロの転がる演出</h3><div class="row">${[['on','あり'],['off','なし']].map(([k,l])=>`<button data-k="tumble:${k}" class="${tumble===(k==='on')?'on':''}" aria-pressed="${tumble===(k==='on')}">${l}</button>`).join('')}</div><p class="mut" style="margin-top:6px">「なし」にすると、出目だけがすぐに出ます。この端末だけの設定です。${calm.matches?'いまは端末の「動きを減らす」設定が入っているので、「あり」でも転がりません。':''}</p></section><section><h3>タイルのテーマ</h3>${(S?.themes||localThemes).length?themePicker()+'<p class="mut" style="margin-top:8px">この端末の表示だけが変わります。</p>':'<p class="mut">選べるテーマがありません。Resources フォルダに画像を入れるか、サーバーを起動し直してください。</p>'}</section>${p2pSettingsSection()}`;
@@ -1612,20 +1616,18 @@ const share=(i,dev)=>{const all=sumOf(dev);return all?Math.round(dev[i]/all*100)
 const cardList=c=>`<p>発展カード（計${sumOf(c.dev)}枚）：${DEV.map((n,i)=>n+c.dev[i]).join('、')}</p><p>銀行の資源カード：${RN.map((n,i)=>n+c.bank[i]).join('、')}</p>`;
 function cardsField(){
   if(S.cards==null)return`<p class="mut">変えるには、黒い画面を閉じて、サーバーを起動し直してください。</p>`;
-  const c=form.cards,odd=oddCards(c);
+  const c=form.cards;
   const step=(key,label,val,lo,hi,extra)=>`<div class="count"><span>${label}</span>${btn(`cc:${key}:-1`,'−','',val<=lo).replace('<button',`<button aria-label="${label}を1枚減らす"`)}${extra}${btn(`cc:${key}:1`,'＋','',val>=hi).replace('<button',`<button aria-label="${label}を1枚増やす"`)}`;
   const row=(kind,i,label)=>{const[lo,hi]=CARD_RANGE[kind];return step(`${kind}:${i}`,label,c[kind][i],lo,hi,`<input id="cc-${kind}-${i}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${label}の枚数" value="${c[kind][i]}">`)+`<span class="mut" id="cc-share-${kind}-${i}">${kind==='dev'?share(i,c.dev):''}</span></div>`};
   const [lo,hi]=CARD_RANGE.bank;
-  let h=`<p>カードの枚数：<span id="cc-state" class="${odd?'odd':'mut'}">${odd?'変更あり':'標準'}</span></p>`;
-  h+=`<div class="counts"><h3>発展カード <span class="mut">計<b id="cc-sum">${sumOf(c.dev)}</b>枚</span></h3>${DEV.map((n,i)=>row('dev',i,n)).join('')}<p class="mut">右の数字は、山札の中の割合です。1種類につき${CARD_RANGE.dev.join('〜')}枚まで。</p>
+  return`<div class="counts"><h3>発展カード <span class="mut">計<b id="cc-sum">${sumOf(c.dev)}</b>枚</span></h3>${DEV.map((n,i)=>row('dev',i,n)).join('')}<p class="mut">右の数字は、山札の中の割合です。1種類につき${CARD_RANGE.dev.join('〜')}枚まで。</p>
 <h3>銀行の資源カード</h3>${step('bank:all','まとめて',0,-1,1,'<span class="all">1枚ずつ</span>').replace(/ disabled/g,'')}<span></span></div>${RN.map((n,i)=>row('bank',i,n)).join('')}<p class="mut">少ないほど品切れになりやすくなります。1種類につき${lo}〜${hi}枚まで。</p>
-<div class="row">${btn('cards-std','標準に戻す')}</div><p class="mut">AIは標準の枚数で練習しているので、枚数を変えると強さが変わることがあります。</p></div>`;
-  return h;
+<p class="mut">AIは標準の枚数で練習しているので、枚数を変えると強さが変わることがあります。</p></div>`;
 }
 function saveCards(){try{localStorage.setItem('catan-cards',JSON.stringify(form.cards))}catch{}}
 // 数字を打っている途中は、画面を描き直さずに合計と割合だけを直す
 function syncCards(){
-  const c=form.cards,set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t},odd=oddCards(c);
+  const c=form.cards,set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t},odd=oddList().length>0;
   set('cc-sum',sumOf(c.dev));c.dev.forEach((_,i)=>set('cc-share-dev-'+i,share(i,c.dev)));
   set('cc-state',odd?'変更あり':'標準');const e=document.getElementById('cc-state');if(e)e.className=odd?'odd':'mut';
   for(const kind of['dev','bank'])c[kind].forEach((n,i)=>{for(const[d,end]of[[-1,0],[1,1]]){const b=document.querySelector(`[data-k="cc:${kind}:${i}:${d}"]`);if(b)b.disabled=n===CARD_RANGE[kind][end]}});
@@ -1752,8 +1754,9 @@ function myCards(){
   let h=`<div class="mycards"><div class="res-part ${dis?'picking':''}">${sure}${total?fan(me.hand,dis?pick:null):'<div class="mut">いま持っているカードはありません</div>'}</div>`;
   if(me.devs){
     const use=[can('knight'),group('yop').length,group('mono').length,can('roadbuild'),0];
+    const wait=S.early===false&&S.turn===S.me&&S.actor===S.me&&S.phase==='turn'&&!S.rolled; // 押すと、まだ使えない理由を出す
     const face=i=>`<i>${DEV[i]}</i><u aria-hidden="true">${DI[i]}</u>`;
-    h+=`<div><div class="cards" style="padding:3px 1px" aria-label="発展カード">${me.dev.map((k,i)=>times(k,j=>i===4?`<span class="rc dv">${face(i)}</span>`:btn(`card:${i}:${j}`,face(i),'rc dv '+(card===i&&cardAt===j?'on':''),!use[i]))).join('')}</div></div></div>`;
+    h+=`<div><div class="cards" style="padding:3px 1px" aria-label="発展カード">${me.dev.map((k,i)=>times(k,j=>i===4?`<span class="rc dv">${face(i)}</span>`:wait?btn('card-wait:'+i+':'+j,face(i),'rc dv wait').replace('<button','<button aria-disabled="true"'):btn(`card:${i}:${j}`,face(i),'rc dv '+(card===i&&cardAt===j?'on':''),!use[i]))).join('')}</div></div></div>`;
   }else h+='</div>';
   return h;
 }
@@ -2163,7 +2166,7 @@ function lobby(){
   if(hasLocalServer&&S.host&&(!waiting||resetting))h+=`<div class="mode-tabs">${btn('net:local','部屋を作る（ホスト）','on')}${btn('net:p2p-guest','P2Pで参加する（ゲスト）')}</div>`;
   const nameField=`<div class="field"><label for="name">名前</label><input id="name" maxlength="12" value="${esc(form.name)}" autocomplete="off" placeholder="プレイヤー"></div>`;
   if(waiting){
-    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.cards==null?'':oddCards(S.cards)?`<p>カードの枚数：<b class="odd">変更あり</b></p><div class="mut">${cardList(S.cards)}</div>`:'<p>カードの枚数：標準</p>'}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
+    h+=`<div class="panel"><h2>参加者を待っています</h2>${S.nego==null?'':`<p>交渉：${S.nego?'あり':'なし'}${S.open==null?'':`　相手の手札：${S.open?'見える':'見えない'}`}</p>`}${S.early==null?'':`<p>振る前の発展カード：${S.early?'<b class="odd">許可</b>':'禁止'}</p>`}${S.cards==null?'':oddCards(S.cards)?`<p>カードの枚数：<b class="odd">変更あり</b></p><div class="mut">${cardList(S.cards)}</div>`:'<p>カードの枚数：標準</p>'}${S.seats.map(s=>`<div class="ans"><span>${s.name?esc(s.name):'空き'}</span><span class="mut">${s.ai?'AI':s.ready?'参加済み':'待っています'}</span></div>`).join('')}`;
     if(S.host&&S.urls?.length)h+=`<p style="margin-top:10px">同じWi-Fiの人はこちらのアドレスでも参加できます。</p>${S.urls.map(u=>`<p class="url">${esc(u)}</p>`).join('')}`;
     h+='</div>';
     if(S.host)h+=`<div class="panel"><h2>離れた人を招待（P2P）</h2>${p2pHostPanel(false)}</div>`;
@@ -2181,7 +2184,7 @@ function lobby(){
   }
   const pick=(k,opts)=>`<div class="row">${opts.map(([v,l])=>btn(`f:${k}:${v}`,l,String(form[k])===String(v)?'on':'')).join('')}</div>`;
   const people=[1,2,3,4].filter(k=>k<=form.size).map(k=>[k,k+'人']);
-  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${S.cards!=null&&oddCards(form.cards)?'<p class="odd" style="margin-bottom:8px">カードの枚数：変更あり</p>':''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
+  h+=`<div class="panel">${nameField}<div class="field"><label>全部で何人</label>${pick('size',[[3,'3人'],[4,'4人']])}</div><div class="field"><label>そのうち人は</label>${pick('people',[[0,'観戦だけ'],...people])}<p class="mut" style="margin-top:4px">残りはNegiBot2が入ります。</p></div><div class="field"><label>交渉</label>${S.nego==null?'<p class="mut">交渉なしを選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('nego',[['on','あり'],['off','なし']])}<p class="mut" style="margin-top:4px">なしでも、銀行・港との交換はできます。</p></div><div class="field"><label>相手の手札</label>${S.open==null?'<p class="mut">選ぶには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>':pick('open',[['off','見えない'],['on','見える（手札公開）']])+'<p class="mut" style="margin-top:4px">「見える」では、全員の資源カードが全員に見えます。発展カードは見えません。</p>'}</div><div class="field"><label>AIの速さ</label>${pick('pace',PACES)}</div><div class="field"><label>盤の配置</label>${S.frame?pick('board',[['random','ランダム'],['custom','自分で作る']]):'<p class="mut">自分で作るには、PowerShellで Ctrl+C を押し、サーバーを起動し直してください。</p>'}</div>${oddList().length?`<p class="odd" style="margin-bottom:8px">カスタマイズ：${oddList().join('と')}を変更</p>`:''}${S.frame&&form.board==='custom'?btn('edit','配置を作る','go'):btn('start',form.people>1?'参加者を集める':'対局を始める','go')}</div>`;
   return h+'</div>';
 }
 let resetting=false;
@@ -2261,6 +2264,7 @@ document.addEventListener('click',async ev=>{
       for(const r of cards)if(!await act('move',{key:'discard:'+r}))break;
       dropping=false;break}
     case'unsel':sel=null;break;
+    case'card-wait':return toast('発展カードは、サイコロを振ってから使えます');
     case'card':card=card===n[0]&&cardAt===n[1]?null:n[0];cardAt=n[1];yop=[];break;
     case'yop':yop.push(n[0]);if(yop.length===2){const key='yop:'+[...yop].sort().join(':');if(can(key))return move(key);toast('銀行にその組み合わせがありません');yop=[]}break;
     case'add':draft[a[0]][n[1]]++;break;
@@ -2283,12 +2287,12 @@ document.addEventListener('click',async ev=>{
     case'again':case'reset':
       if(k==='again'&&S.phase!=='over'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと、この対局をやめます';return}
       resetting=true;break;
-    case'f':form[a[0]]=['pace','board','nego','open'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(a[0]==='nego'||a[0]==='open')try{localStorage.setItem('catan-'+a[0],form[a[0]])}catch{}break;
+    case'f':form[a[0]]=['pace','board','nego','open','early'].includes(a[0])?a[1]:n[1];if(form.people>form.size)form.people=form.size;if(['nego','open','early'].includes(a[0]))try{localStorage.setItem('catan-'+a[0],form[a[0]])}catch{}break;
     case'custom':return openDialog('custom');
-    case'cards-std':form.cards=stdCards();saveCards();break;
+    case'custom-std':form.cards=stdCards();saveCards();form.early='off';try{localStorage.setItem('catan-early','off')}catch{}break;
     case'cc':{const c=form.cards[a[0]];(a[1]==='all'?[0,1,2,3,4]:[n[1]]).forEach(i=>{c[i]=clampCard(a[0],c[i]+n[2])});saveCards();break}
     case'start':{const seats=Array.from({length:form.size},(_,i)=>i<form.people?'human':'ai');
-      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',open:form.open==='on',...(oddCards(form.cards)?{cards:form.cards}:{}),...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
+      const d=await post('/api/new',{seats,name:form.name,pace:form.pace,nego:form.nego==='on',open:form.open==='on',early:form.early==='on',...(oddCards(form.cards)?{cards:form.cards}:{}),...(editing?{board:{tiles:E.tiles,ports:E.ports}}:{})});if(d){resetting=editing=false;saveToken(d.token)}return}
     case'side':openSide(ui.side===a[0]?null:a[0]);break;
     case'hand':ui.hand=!ui.hand;saveUi();break;
     case'later':later.add(n[0]);break;

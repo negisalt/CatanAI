@@ -521,13 +521,16 @@ class Game:
         friendly_robber: bool = False,
         dev_counts: list[int] | None = None,
         bank: list[int] | None = None,
+        early_dev: bool = True,
     ):
-        """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数"""
+        """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数
+        early_dev=False なら、サイコロを振る前は発展カードを使えない（公式ルールでは使える）"""
         self.rng = random.Random(seed) if seed is not None else secrets.SystemRandom()
         self.id = "".join(self.rng.choices(string.ascii_lowercase + string.digits, k=8))
         self.discard_limit = discard_limit
         self.vps_to_win = vps_to_win
         self.friendly_robber = friendly_robber
+        self.early_dev = early_dev
         cmap = catan_map if catan_map is not None else build_map("BASE", rng=self.rng)
         self.state = State(players, cmap, self.rng, dev_counts, bank)
         for p in self.state.players:
@@ -1013,8 +1016,10 @@ class Game:
         has_rolled = ps[f"P{p}_HAS_ROLLED"]
         if not has_rolled:
             actions.append(Action(color, ActionType.ROLL, None))
+            if not self.early_dev:
+                return actions
 
-        # 発展カードの使用（サイコロ前でも使用可能）
+        # 発展カードの使用（early_dev ならサイコロ前でも使用可能）
         if not ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]:
             if ps[f"P{p}_KNIGHT_IN_HAND"] > s._bought_this_turn["KNIGHT"]:
                 actions.append(Action(color, ActionType.PLAY_KNIGHT_CARD, None))

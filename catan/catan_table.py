@@ -150,15 +150,16 @@ class Table:
     MAX_PLAYER_TURN_OFFERS = 15  # 1人の1ターンあたり提案上限
     MAX_HUMAN_DEPTH = 10  # 逆提案チェーンの最大深さ
 
-    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False, cards=None):
+    def __init__(self, seats, title=None, keep_log=True, seed=None, game_players=None, catan_map=None, nego=True, open_hands=False, cards=None, early_dev=False):
         """seats: [{"name": 名前, "ai": bool}, ...]。手番の順はくじで決まる。catan_map がなければ盤はランダム。nego=False なら交渉なし、open_hands=True なら全員の資源カードが見える。
-        cards={"dev": 発展カードの枚数, "bank": 銀行の資源の枚数} なら、カードの枚数を標準から変える"""
+        cards={"dev": 発展カードの枚数, "bank": 銀行の資源の枚数} なら、カードの枚数を標準から変える。
+        early_dev=True なら、サイコロを振る前にも発展カードを使える"""
         colors = list(Color)[: len(seats)]
         by_color = dict(zip(colors, seats))
         players = game_players or [
             (self.AI if s["ai"] else Human)(c) for c, s in by_color.items()
         ]
-        kwargs = {} if seed is None else {"seed": seed}
+        kwargs = {"early_dev": early_dev} if seed is None else {"early_dev": early_dev, "seed": seed}
         if cards:
             kwargs.update(dev_counts=cards["dev"], bank=cards["bank"])
         self.game = OfficialGame(players, catan_map=catan_map or build_map("BASE"), **kwargs)
@@ -177,7 +178,8 @@ class Table:
         self.log = None
         if keep_log:
             names = {c: s["name"] for c, s in by_color.items()}
-            self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}{'・カード枚数変更' if cards else ''}の対戦")
+            self.log = TableLog(self.game, names, title or f"交渉{'あり' if nego else 'なし'}{'・手札公開' if open_hands else ''}{'・カード枚数変更' if cards else ''}{'・振る前の発展カードあり' if early_dev else ''}の対戦")
+            self.log.data["earlyDev"] = early_dev  # サイコロを振る前に発展カードを使える対局か
             if cards:
                 self.log.data["cards"] = cards
 
