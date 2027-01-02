@@ -137,7 +137,7 @@ def _layout():
         ("players", MAX_SEATS * _PLAYER),
         ("hand", 5),  # 自分の資源カード
         ("devs", 5),  # 自分の発展カード（騎士・発見・独占・街道・勝利点）
-        ("me", 3),  # 自分の本当の得点, 発展カードを使ったか, 捨てる残り枚数
+        ("me", 3),  # 自分の本当の得点, この番に騎士を使ったか（free_knights なら0）, 捨てる残り枚数
         ("bank", 6),  # 銀行の資源, 発展カードの山
         ("phase", len(PHASES)),
         ("turn", MAX_SEATS + 3),  # 手番の席, 提案できる残り回数, 進んだターン, 残りの無料の道
@@ -178,6 +178,8 @@ class CatanEnv:
         max_offers=2,
         max_turns=500,
         vps_to_win=10,
+        early_dev=False,
+        free_knights=False,
         vp_reward=0.0,
         logger=None,
         replay_every=0,
@@ -188,6 +190,8 @@ class CatanEnv:
         max_offers: 1ターンに提案できる回数
         max_turns: このターン数で打ち切る（全員の番を合わせて数える）
         vps_to_win: 勝つのに必要な点。小さくすると短い対局になる
+        early_dev: True なら、サイコロを振る前にも発展カードを使える
+        free_knights: True なら、騎士を1ターンに何枚でも使える（ほかの発展カードは、いつも何枚でも使える）
         vp_reward: 得点が1点増えるごとの報酬（減ると同じだけ引く）。0 なら勝ち負けだけ
         logger: RunLogger など。対局が終わるたびに logger.write(記録) を呼ぶ
         replay_every: この対局数ごとに、再生アプリの形式の記録も残す（0 なら残さない）
@@ -197,6 +201,7 @@ class CatanEnv:
         self.n = num_players
         self.negotiation, self.counter_offers = negotiation, counter_offers
         self.max_offers, self.max_turns, self.vps_to_win = max_offers, max_turns, vps_to_win
+        self.early_dev, self.free_knights = early_dev, free_knights
         self.vp_reward = vp_reward
         self.logger, self.replay_every = logger, replay_every
         self.games = 0
@@ -204,7 +209,7 @@ class CatanEnv:
 
     @property
     def config(self):
-        keys = ("negotiation", "counter_offers", "max_offers", "max_turns", "vps_to_win")
+        keys = ("negotiation", "counter_offers", "max_offers", "max_turns", "vps_to_win", "early_dev", "free_knights")
         return {"num_players": self.n, **{k: getattr(self, k) for k in keys}}
 
     # ---- 対局を始める
@@ -223,8 +228,12 @@ class CatanEnv:
         board = build_map(rng=random.Random(f"board-{self.seed}"))
         players = [_Seat(c) for c in list(Color)[: self.n]]
         self.table = Table(
-            seats, keep_log=False, seed=self.seed, game_players=players, catan_map=board, nego=self.negotiation
-        )
+            seats, keep_log=False, seed=self.seed, game_players=players, catan_map=board, nego=self.negotiation,
+            early_dev=self.early_dev, free_knights=self.free_knights,
+        )  # fmt: skip
+        # 卓の提案の上限（いたずら対策）で、max_offers より先に止まらないようにする
+        self.table.MAX_PLAYER_TURN_OFFERS = self.max_offers
+        self.table.MAX_TURN_OFFERS = self.max_offers * self.n
         self.game, self.state = self.table.game, self.table.state
         self.game.vps_to_win = self.vps_to_win
         self.table.public = _NoTracker()  # 代わりに self.tracker を使う
@@ -232,9 +241,8 @@ class CatanEnv:
         for i, s in enumerate(self.table.seats):
             s["name"] = self.names[i]
         if replay:
-            keep = random.getstate()  # 記録の番号を作るときに、共通の乱数を進めない
-            self.table.log = _ReplayLog(self.game, dict(zip(self.state.colors, self.names)), "強化学習")
-            random.setstate(keep)
+            log = self.table.log = _ReplayLog(self.game, dict(zip(self.state.colors, self.names)), "強化学習")
+            log.data.update(earlyDev=self.early_dev, freeKnights=self.free_knights, freeDevs=True)
 
         self.offer = None  # 返事を待っている提案
         self.waiting = []  # まだ返事をしていない席

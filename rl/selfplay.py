@@ -42,6 +42,8 @@ def main():
     ap.add_argument("--max-offers", type=int, default=2, help="1ターンに提案できる回数")
     ap.add_argument("--no-trade", action="store_true", help="交渉なし")
     ap.add_argument("--no-counter", action="store_true", help="逆提案なし")
+    ap.add_argument("--early-dev", action="store_true", help="サイコロを振る前にも発展カードを使える")
+    ap.add_argument("--free-knights", action="store_true", help="騎士を1ターンに何枚でも使える")
     ap.add_argument("--replay-every", type=int, default=0, help="この対局数ごとに、再生アプリの記録も残す")
     ap.add_argument("--out", help="書き込むフォルダ")
     args = ap.parse_args()
@@ -55,6 +57,8 @@ def main():
         "counter_offers": not args.no_counter,
         "max_turns": args.max_turns,
         "max_offers": args.max_offers,
+        "early_dev": args.early_dev,
+        "free_knights": args.free_knights,
     }
     play = partial(play_game, names=args.agents, seed=args.seed, config=config, replay_every=args.replay_every)
     started = time.perf_counter()

@@ -110,6 +110,40 @@ class TestGames(unittest.TestCase):
         self.assertTrue(record["actions"])
 
 
+class TestDevRules(unittest.TestCase):
+    """発展カードの決まりが、対局の画面の標準と設定に合っている"""
+
+    def kinds(self, env):
+        env.state.player_state["P0_KNIGHT_IN_HAND"] = 2
+        env.state.player_state["P0_MONOPOLY_IN_HAND"] = 2
+        set_hands(env, [(1, 1, 0, 0, 0)] * 4)
+        return {ACTIONS[a][0] for a in env.legal_actions()} & {"knight", "monopoly"}
+
+    def test_before_the_roll(self):
+        for early in (False, True):
+            env = main_phase([(1, 1, 0, 0, 0)] * 4, early_dev=early)
+            env.state.player_state["P0_HAS_ROLLED"] = False
+            self.assertEqual(self.kinds(env), {"knight", "monopoly"} if early else set())
+
+    def test_cards_per_turn(self):
+        for free in (False, True):
+            env = main_phase([(1, 1, 0, 0, 0)] * 4, free_knights=free)
+            self.assertEqual(self.kinds(env), {"knight", "monopoly"})
+            env.step(ACTION_ID["monopoly", "WOOD"])
+            self.assertEqual(self.kinds(env), {"knight", "monopoly"})
+            env.step(ACTION_ID["knight", None])
+            env.step(env.legal_actions()[0])
+            self.assertEqual(self.kinds(env), {"knight", "monopoly"} if free else {"monopoly"})
+
+    def test_settings_are_recorded(self):
+        env = CatanEnv(early_dev=True, free_knights=True, replay_every=1, max_turns=60)
+        record = play(env, 2)
+        self.assertTrue(record["replay"]["earlyDev"] and record["replay"]["freeKnights"])
+        for again, _ in replay_steps(record):
+            pass
+        self.assertEqual((again.vps(), again.turns), (record["vps"], record["turns"]))
+
+
 class TestTrades(unittest.TestCase):
     HANDS = [(2, 0, 0, 0, 0), (0, 1, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 0, 0)]
 
@@ -158,6 +192,17 @@ class TestTrades(unittest.TestCase):
         env.step(REJECT)
         env.step(REJECT)
         self.assertFalse([a for a in env.legal_actions() if ACTIONS[a][0] == "offer"])
+
+    def test_many_offers_in_a_turn(self):
+        """提案の回数を増やしても、卓の上限で止まらない"""
+        env = main_phase([(3, 3, 3, 3, 3)] * 4, max_offers=20)
+        for _ in range(20):
+            env.step(next(a for a in env.legal_actions() if ACTIONS[a][0] == "offer"))
+            while env.phase == "reply":
+                env.step(env.legal_actions()[0])  # 全員が逆提案する
+            env.step(CANCEL)
+        self.assertEqual(env.stats["offers"][0], 20)
+        self.assertEqual(env.stats["counters"][1:], [20, 20, 20])
 
     def test_illegal_action(self):
         env = main_phase(self.HANDS)
