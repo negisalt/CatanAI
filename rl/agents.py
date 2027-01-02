@@ -4,6 +4,7 @@
 対局の始めに準備がいるなら、クラスにして start(env, seat) を持たせる。
 """
 
+import json
 import random
 from functools import partial
 from pathlib import Path
@@ -77,14 +78,39 @@ class NegiAgent:
         return env.encode(bot.decide(game, game.playable_actions))
 
 
+OPENING_FORMAT = "catan-opening/1"
+
+
+class OpeningAgent(NegiAgent):
+    """opening.py で学習した場所に最初の開拓地と道を置き、そのあとは negi と同じに打つ"""
+
+    def __init__(self, data, name="opening"):
+        self.data, self.name = data, name
+
+    def start(self, env, seat):
+        if (self.data["board"], self.data["players"]) != (env.board, env.n):
+            raise ValueError(f"この初期配置は、盤コード {self.data['board']} の{self.data['players']}人戦用です")
+        super().start(env, seat)
+
+    def __call__(self, env):
+        if env.phase in ("settlement", "first_road"):  # 覚えのない形なら、negi に任せる
+            action = self.data["moves"].get(",".join(map(str, env.actions)))
+            if action in env.legal_actions():
+                return action
+        return super().__call__(env)
+
+
 AGENTS = {"random": RandomAgent, "negi": NegiAgent}
 
 
 def make_agent(name, seed=None):
-    """AGENTS の名前か、train.py が書いた policy.json の場所から、AIを作る"""
+    """AGENTS の名前か、train.py の policy.json か opening.py の opening.json の場所から、AIを作る"""
     if name in AGENTS:
         return AGENTS[name](seed)
     if not name.endswith(".json"):
         raise ValueError(f"{'・'.join(AGENTS)} か、.json のファイルを書いてください")
     path = Path(name).resolve()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("format") == OPENING_FORMAT:
+        return OpeningAgent(data, f"{path.parent.name}/{path.stem}")
     return PolicyAgent(load_policy(path)[0], seed, f"{path.parent.name}/{path.stem}")

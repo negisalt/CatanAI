@@ -65,6 +65,24 @@ py rl/train.py --minutes 30 --board 10HS-59SJ-VMST-0DWS-K0ZF-32QE
 py rl/selfplay.py --games 20 --agents rl_logs/<日時>/policy.json negi negi negi --board <盤コード> --fixed-placement
 ```
 
+## 同じ盤で「最初に置く場所」を学習する
+
+`negi` が、その盤のどこに最初の開拓地と道を置けばよいかを学習します。そのあとの打ち方は `negi` と同じです。
+
+```powershell
+py rl/opening.py --board 10HS-59SJ-VMST-0DWS-K0ZF-32QE
+```
+
+- 席ごとに、いろいろな置き方を何度も試し、はっきり良いものがあれば `negi` の置き方と入れ替えます。
+- 最後に、学習したAI 1人と `negi` 3人で対局し、勝率を確かめます。全部で1〜2時間ほどかかります。
+- **学習した場所が使えるのは、その盤だけです。** ほかの3人が学習中と違う場所に置いたときは、`negi` と同じに置きます。
+
+結果は `rl_logs/<日時>/opening.md` に残ります。学習したAIは、ほかのAIと対戦させられます（`--fixed-placement` は付けません）。
+
+```powershell
+py rl/selfplay.py --games 20 --agents rl_logs/<日時>/opening.json negi negi negi --board <盤コード>
+```
+
 ### 自分の学習プログラムで盤を固定する
 
 `CatanEnv` と `SingleAgentEnv` の両方で使えます。
