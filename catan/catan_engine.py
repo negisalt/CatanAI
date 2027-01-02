@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 import random
+import secrets
 import string
 from typing import NamedTuple
 
@@ -306,7 +307,7 @@ def initialize_tiles(
     number_placement: str = "random",
     rng: random.Random | None = None,
 ) -> dict[tuple[int, int, int], LandTile | Port]:
-    r = rng or random
+    r = rng if rng is not None else secrets.SystemRandom()
     numbers = list(template.numbers) if shuffled_numbers_param is None else list(shuffled_numbers_param)
     port_res = list(template.port_resources) if shuffled_port_resources_param is None else list(shuffled_port_resources_param)
     tile_res = list(template.tile_resources) if shuffled_tile_resources_param is None else list(shuffled_tile_resources_param)
@@ -520,13 +521,19 @@ class Game:
         friendly_robber: bool = False,
         dev_counts: list[int] | None = None,
         bank: list[int] | None = None,
+        early_dev: bool = True,
+        dev_limit: str | None = "all",
     ):
-        """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数"""
-        self.rng = random.Random(seed)
+        """dev_counts は発展カードの枚数（DEV_CARDS の順）、bank は銀行の資源の枚数（RESOURCES の順）。なければ標準の枚数
+        early_dev=False なら、サイコロを振る前は発展カードを使えない（公式ルールでは使える）
+        dev_limit は1ターンに1枚までのもの。"all" は発展カード全部を合わせて（公式ルール）、"knight" は騎士だけ、None は制限なし"""
+        self.rng = random.Random(seed) if seed is not None else secrets.SystemRandom()
         self.id = "".join(self.rng.choices(string.ascii_lowercase + string.digits, k=8))
         self.discard_limit = discard_limit
         self.vps_to_win = vps_to_win
         self.friendly_robber = friendly_robber
+        self.early_dev = early_dev
+        self.dev_limit = dev_limit
         cmap = catan_map if catan_map is not None else build_map("BASE", rng=self.rng)
         self.state = State(players, cmap, self.rng, dev_counts, bank)
         for p in self.state.players:
@@ -816,7 +823,8 @@ class Game:
         ps = s.player_state
         ps[f"P{p}_KNIGHT_IN_HAND"] -= 1
         ps[f"P{p}_PLAYED_KNIGHT"] += 1
-        ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
+        if self.dev_limit is not None:
+            ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
         k = ps[f"P{p}_PLAYED_KNIGHT"]
         h = s._army_holder
         if k >= 3 and h != p and (h is None or k > ps[f"P{h}_PLAYED_KNIGHT"]):
@@ -833,7 +841,8 @@ class Game:
         ps = s.player_state
         ps[f"P{p}_YEAR_OF_PLENTY_IN_HAND"] -= 1
         ps[f"P{p}_PLAYED_YEAR_OF_PLENTY"] += 1
-        ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
+        if self.dev_limit == "all":
+            ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
         for r in val:
             r_idx = RESOURCE_INDEX[r]
             if s.resource_freqdeck[r_idx] > 0:
@@ -845,7 +854,8 @@ class Game:
         ps = s.player_state
         ps[f"P{p}_MONOPOLY_IN_HAND"] -= 1
         ps[f"P{p}_PLAYED_MONOPOLY"] += 1
-        ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
+        if self.dev_limit == "all":
+            ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
         total = 0
         for i in range(len(s.players)):
             if i != p:
@@ -860,7 +870,8 @@ class Game:
         ps = s.player_state
         ps[f"P{p}_ROAD_BUILDING_IN_HAND"] -= 1
         ps[f"P{p}_PLAYED_ROAD_BUILDING"] += 1
-        ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
+        if self.dev_limit == "all":
+            ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"] = True
         avail = min(2, ps[f"P{p}_ROADS_AVAILABLE"])
         if avail > 0 and self._open_edges(p):
             s.is_road_building = True
@@ -1012,11 +1023,14 @@ class Game:
         has_rolled = ps[f"P{p}_HAS_ROLLED"]
         if not has_rolled:
             actions.append(Action(color, ActionType.ROLL, None))
+            if not self.early_dev:
+                return actions
 
-        # 発展カードの使用（サイコロ前でも使用可能）
-        if not ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]:
-            if ps[f"P{p}_KNIGHT_IN_HAND"] > s._bought_this_turn["KNIGHT"]:
-                actions.append(Action(color, ActionType.PLAY_KNIGHT_CARD, None))
+        # 発展カードの使用（early_dev ならサイコロ前でも使用可能）
+        played = ps[f"P{p}_HAS_PLAYED_DEVELOPMENT_CARD_IN_TURN"]
+        if (self.dev_limit is None or not played) and ps[f"P{p}_KNIGHT_IN_HAND"] > s._bought_this_turn["KNIGHT"]:
+            actions.append(Action(color, ActionType.PLAY_KNIGHT_CARD, None))
+        if self.dev_limit != "all" or not played:
             if ps[f"P{p}_ROAD_BUILDING_IN_HAND"] > s._bought_this_turn["ROAD_BUILDING"]:
                 if ps[f"P{p}_ROADS_AVAILABLE"] > 0 and self._open_edges(p):
                     actions.append(Action(color, ActionType.PLAY_ROAD_BUILDING, None))

@@ -1,4 +1,6 @@
 @echo off
+setlocal
+set "NoDefaultCurrentDirectoryInExePath=1"
 cd /d "%~dp0"
 where py >nul 2>&1
 if %errorlevel%==0 (
